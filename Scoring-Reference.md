@@ -93,7 +93,7 @@ This only fires for UAs containing `chrome/`, `chromium/`, `edg/`, `opr/`, or `c
 |--------|--------|---------------|
 | `hosting_provider_ip` | -8 | ASN org name matches a known hosting provider or datacenter keyword |
 | `asn_rule:<ASN>` | variable | A manually configured ASN rule is active for this IP's ASN |
-| `self_referer_root` | -8 | Request is to `/` with your own domain in the Referer header (requires `SELF_REFERER_DOMAIN` to be configured) |
+| `self_referer_root` | -15 | Request is to `/` with your own domain in the Referer header (requires `SELF_REFERER_DOMAIN` to be configured) |
 
 The hosting provider check matches against the ASN org name returned by MaxMind. Recognised providers include major clouds (Amazon, Microsoft, Google, Azure), CDNs (Cloudflare, Akamai, Fastly), and a broad list of VPS and dedicated server providers. Generic keywords like `datacenter`, `colocation`, `colo`, `dedicated server`, and `server farm` catch providers not named explicitly.
 
