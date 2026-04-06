@@ -3,9 +3,9 @@ Every request SignalTrace receives is scored on arrival. The score runs from 0 t
 | Score | Label |
 |-------|-------|
 | 75 – 100 | human |
-| 45 – 74 | likely-human |
-| 20 – 44 | suspicious |
-| 0 – 19 | bot |
+| 60 – 74 | likely-human |
+| 25 – 59 | suspicious |
+| 0 – 24 | bot |
 
 The score starts at 50 and signals are applied in order. The final value is clamped between 0 and 100. Every signal that fired is recorded by name in the `confidence_reason` field and shown in the expanded details panel in the dashboard.
 
@@ -231,4 +231,4 @@ A GET request for `/.env` with no browser headers.
 
 The score is a signal, not a verdict. A score of 60 (likely-human) from an AWS IP with `Accept: */*` should be treated differently from a 60 from a residential ISP with a full browser header set, even though they produce the same label. The reason string gives you the context to make that distinction.
 
-For phishing simulations specifically, expect legitimate clicks to land in the 55–80 range depending on the email client. Many corporate email security tools follow links automatically before delivery — these typically score 0–15 and will have `known_automation_ua` or `sec_fetch_missing` in the reason string. They are real hits worth knowing about, but they are not your target user clicking.
+For phishing simulations specifically, expect legitimate clicks to land in the 60–85 range depending on the email client. Many corporate email security tools follow links automatically before delivery — these typically score 0–20 and will have `known_automation_ua` or `sec_fetch_missing` in the reason string. They are real hits worth knowing about, but they are not your target user clicking.
