@@ -1,10 +1,16 @@
-SignalTrace provides authenticated export endpoints that integrate cleanly with Splunk scripted inputs. This guide walks through setup, ingestion, deduplication, and useful searches.
+This guide walks through ingesting SignalTrace data into Splunk using a scripted input, along with recommended configurations, deduplication strategies, and troubleshooting tips.
+
+---
+
+## Overview
+
+SignalTrace exposes authenticated export endpoints that are ideal for SIEM ingestion. This integration uses the JSON export endpoint and converts it into newline-delimited JSON for clean ingestion into Splunk.
 
 ---
 
 ## Prerequisites
 
-### Configure an Export API Token
+### 1. Enable API Access
 
 In `config.local.php`:
 
@@ -18,49 +24,39 @@ Generate a token:
 openssl rand -hex 32
 ```
 
-SignalTrace supports:
-
-- **Preferred:** `Authorization: Bearer <token>`
-- **Fallback:** `?api_key=<token>`
-
-Use the Bearer header to avoid exposing tokens in logs.
-
 ---
 
-## Verify the Endpoint
-
-Before configuring Splunk:
+### 2. Test the Endpoint
 
 ```bash
 curl -s \
   -H "Authorization: Bearer your-token" \
+  -H "Accept: application/json" \
   https://yourdomain.example/export/json | head -20
-```
-
-Expected: valid JSON (`[` ... `]`)
-
-If this fails:
-
-- confirm `EXPORT_API_TOKEN`
-- ensure Apache forwards the Authorization header:
-
-```apache
-SetEnvIf Authorization "^(.*)$" HTTP_AUTHORIZATION=$1
 ```
 
 ---
 
-## Splunk Scripted Input
+## Scripted Input
 
-### Create the Fetch Script
+### Script Location
 
-Path:
-
-```
-$SPLUNK_HOME/etc/apps/your_app/bin/signaltrace_fetch.sh
+```text
+$SPLUNK_HOME/etc/apps/signaltrace/bin/signaltrace_fetch.sh
 ```
 
-Script:
+---
+
+### Working Script
+
+This version:
+
+- handles curl failures cleanly
+- avoids Splunk JSON parsing issues
+- converts a JSON array into newline-delimited JSON
+- works around Splunk's certificate environment issue
+- uses a checkpoint file to avoid re-ingesting the same SignalTrace event IDs
+- prevents overlapping runs
 
 ```bash
 #!/bin/bash
@@ -99,7 +95,15 @@ fi
 
 LAST_ID=$(cat "$STATE_FILE")
 
+# Prevent Splunk SSL env vars from breaking curl
+unset SSL_CERT_FILE
+unset SSL_CERT_DIR
+unset CURL_CA_BUNDLE
+
+CA_BUNDLE="/etc/ssl/certs/ca-certificates.crt"
+
 "$CURL" -sS --fail \
+  --cacert "$CA_BUNDLE" \
   --connect-timeout 15 \
   --max-time 60 \
   -H "Authorization: Bearer ${TOKEN}" \
@@ -163,9 +167,9 @@ source = signaltrace:export
 
 Notes:
 
-- `interval` is in seconds (300 = 5 minutes)
-- runs as Splunk service account
-- environment is minimal — use full binary paths
+- `interval` is in seconds (`300` = 5 minutes)
+- the script runs as the Splunk service account
+- full paths are used for `curl` and `python3` because Splunk runs scripts in a limited environment
 
 ---
 
@@ -180,41 +184,25 @@ MAX_TIMESTAMP_LOOKAHEAD = 30
 SHOULD_LINEMERGE = false
 ```
 
-The script outputs newline-delimited JSON, so no additional transforms are needed.
-
 ---
 
-## Deduplication (Important)
+## Deduplication
 
-SignalTrace’s export endpoint returns all events within the configured time window.
+SignalTrace’s export endpoint returns all events within the configured time window. Without deduplication, Splunk will re-index the same events on every poll.
 
-Without handling this, Splunk will re-ingest duplicates on every poll.
-
-### Correct Approach: Script-Level Deduplication
-
-The fetch script:
-
-- tracks the last ingested `id`
-- only emits events where `id > last_id`
-- updates the checkpoint after each run
-
-This ensures:
-
-- no duplicate indexing
-- reduced license usage
-- consistent ingestion behavior
+This script avoids that by storing the highest ingested SignalTrace event ID and only emitting events with a higher `id`.
 
 ### State File
 
-Stored at:
+The checkpoint is stored at:
 
-```
+```text
 $SPLUNK_HOME/var/lib/signaltrace/last_id
 ```
 
 ### Resetting Ingestion
 
-To re-import all data:
+To force a full re-import:
 
 ```bash
 rm -f /opt/splunk/var/lib/signaltrace/last_id
@@ -222,132 +210,191 @@ rm -f /opt/splunk/var/lib/signaltrace/last_id
 
 ---
 
-## Available Fields
+## Common Issues and Fixes
+
+### 1. JSON Decode Errors
+
+Example:
+
+```text
+json.decoder.JSONDecodeError: Expecting value
+```
+
+Cause:
+
+- the script returned empty output
+- `curl` failed
+- the endpoint returned invalid JSON
+
+Fix:
+
+- use `--fail`
+- validate that the response is not empty
+- log `curl` errors to stderr
+
+The recommended script above already includes these protections.
+
+---
+
+### 2. Bearer Token Works in Browser Test but Not in Splunk
+
+Cause:
+
+Apache is not forwarding the `Authorization` header to PHP.
+
+Fix:
+
+Add this to your Apache configuration:
+
+```apache
+SetEnvIf Authorization "^(.*)$" HTTP_AUTHORIZATION=$1
+```
+
+Then reload Apache.
+
+---
+
+### 3. curl Certificate Error in Splunk
+
+Example:
+
+```text
+curl: (77) error setting certificate file: /opt/splunk/openssl/cert.pem
+```
+
+Cause:
+
+Splunk may inject SSL-related environment variables that point `curl` at an invalid or unusable CA file.
+
+Fix:
+
+The recommended script above handles this by:
+
+- unsetting `SSL_CERT_FILE`
+- unsetting `SSL_CERT_DIR`
+- unsetting `CURL_CA_BUNDLE`
+- explicitly using the system CA bundle with:
+
+```bash
+--cacert /etc/ssl/certs/ca-certificates.crt
+```
+
+---
+
+### 4. Too Many Concurrent Historical Searches
+
+Example:
+
+```text
+The maximum number of concurrent historical searches on this instance has been reached.
+```
+
+Cause:
+
+Dashboard Studio launched more searches than the Splunk instance allows at once.
+
+Fixes:
+
+- reduce the number of panels
+- split large dashboards into multiple tabs
+- combine searches where possible
+- use fewer simultaneous visualizations on smaller Splunk instances
+
+---
+
+## Useful Fields
 
 | Field | Description |
-|------|-------------|
+|---|---|
+| `id` | SignalTrace event ID |
 | `ip` | Client IP |
 | `confidence_score` | Numeric score |
-| `confidence_label` | bot / suspicious / likely-human / human |
-| `confidence_reason` | Triggered signals |
+| `confidence_label` | `bot`, `suspicious`, `likely-human`, or `human` |
+| `confidence_reason` | Triggered detection signals |
 | `token` | Path accessed |
-| `user_agent` | Raw UA string |
-| `ip_org` | ASN org |
-| `ip_asn` | ASN |
-| `ip_country` | Country |
+| `user_agent` | Raw user-agent string |
+| `ip_org` | ASN organization |
+| `ip_asn` | ASN number |
+| `ip_country` | Country code |
 | `request_method` | HTTP method |
-| `clicked_at` | Timestamp |
-| `event_type` | click / pixel |
-| `is_bot` | 1 or 0 |
+| `clicked_at` | Event timestamp |
+| `event_type` | `click` or `pixel` |
+| `is_bot` | `1` or `0` |
 
 ---
 
 ## Sample Searches
 
-### Bot traffic (24h)
+### Bot Traffic (Last 24 Hours)
 
 ```spl
 index=security sourcetype=signaltrace confidence_label=bot earliest=-24h
-| table clicked_at ip ip_org ip_country token confidence_score confidence_reason
+| table clicked_at ip ip_country token confidence_score confidence_reason
 | sort -clicked_at
 ```
 
----
-
-### Top scanning IPs
+### Top Source IPs
 
 ```spl
-index=security sourcetype=signaltrace confidence_label=bot earliest=-7d
-| stats count by ip ip_org ip_country
+index=security sourcetype=signaltrace earliest=-7d
+| stats count by ip
 | sort -count
 | head 20
 ```
 
----
-
-### Signal breakdown
+### Signal Breakdown
 
 ```spl
-index=security sourcetype=signaltrace confidence_label=bot earliest=-7d
+index=security sourcetype=signaltrace
 | makemv delim=", " confidence_reason
 | mvexpand confidence_reason
 | stats count by confidence_reason
 | sort -count
 ```
 
----
-
-### Phishing simulation clicks
+### Recent Human or Likely-Human Activity
 
 ```spl
-index=security sourcetype=signaltrace token="/your-token" earliest=-30d
-| search confidence_label=human OR confidence_label=likely-human
-| table clicked_at ip ip_country ip_org confidence_score user_agent
+index=security sourcetype=signaltrace (confidence_label=human OR confidence_label="likely-human") earliest=-30d
+| table clicked_at ip ip_country ip_org token confidence_score user_agent
 | sort -clicked_at
 ```
 
 ---
 
-## Threat Feed Integration
+## Optional Threat Feed Lookup
 
-SignalTrace provides:
+SignalTrace also provides:
 
-```
+```text
 /feed/ips.txt
 ```
 
-Convert to lookup:
+You can ingest it into Splunk as a lookup:
 
 ```bash
-#!/bin/bash
-curl -s -u admin:yourpassword https://yourdomain.example/feed/ips.txt \
+curl -s https://yourdomain.example/feed/ips.txt \
   | awk 'BEGIN{print "ip"} {print}' \
-  > $SPLUNK_HOME/etc/apps/your_app/lookups/signaltrace_blocklist.csv
+  > signaltrace_blocklist.csv
 ```
 
-Use in Splunk:
+Then use it in Splunk:
 
 ```spl
-index=firewall
 | lookup signaltrace_blocklist ip OUTPUT ip as matched_ip
 | search matched_ip=*
-| stats count by src_ip matched_ip
 ```
 
 ---
 
-## Troubleshooting
+## Notes
 
-### curl failed
-
-- check network access
-- verify TLS/CA certs
-- confirm endpoint URL
-
-### empty response
-
-- verify SignalTrace has data
-- confirm export window settings
-
-### JSON errors
-
-- usually caused by empty or invalid responses
-- ensure `--fail` is used in curl
-
-### Bearer auth issues
-
-Ensure Apache config includes:
-
-```apache
-SetEnvIf Authorization "^(.*)$" HTTP_AUTHORIZATION=$1
-```
+- The JSON endpoint is recommended over CSV for Splunk ingestion.
+- Always prefer `Authorization: Bearer` over query-string authentication.
+- SignalTrace data often includes normal scanning and reconnaissance traffic; that is expected and part of the value of the tool.
 
 ---
 
-## Summary
+## License
 
-- Use Bearer authentication
-- Use JSON export endpoint
-- Convert to line-delimited JSON
-- Deduplicate using a checkpoint file
-- Align polling interval with expected data volume
+MIT License (or your preferred license)
