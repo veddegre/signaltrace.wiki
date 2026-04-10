@@ -13,10 +13,10 @@ A complete reference for every detection signal, its point value, and what trigg
 
 ## Deployment
 
-**[Deployment: Nginx](Deployment:-Nginx)**
+**[Nginx](Nginx)**
 Server block configuration, PHP-FPM setup, and HTTPS with Let's Encrypt for running SignalTrace under nginx instead of Apache.
 
-**[Deployment: Behind a Reverse Proxy](Deployment:-Behind-a-Reverse-Proxy)**
+**[Behind a Reverse Proxy](Behind-a-Reverse-Proxy)**
 How to configure `TRUSTED_PROXY_IP` so client IPs are recorded correctly when running behind nginx, a load balancer, or Cloudflare. Covers what breaks without this setting and a specific guide for Cloudflare's `CF-Connecting-IP` header.
 
 ---
