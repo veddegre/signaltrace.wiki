@@ -4,10 +4,23 @@ If you're installing for the first time, start with the [README](../blob/main/RE
 
 ---
 
+## Core Concepts
+
+**[Request Processing & Scoring Pipeline](Request-Processing-and-Scoring-Pipeline)**
+Step-by-step flow of how requests are processed, scored, and classified. Explains how signals are applied and how final scores are derived.
+
+**[Token Strategy](Token-Strategy)**
+How to design and use tokens effectively for phishing simulations, honeypots, and tracking workflows. Covers naming conventions, feed inclusion, and common mistakes.
+
+---
+
 ## Reference
 
 **[Scoring Reference](Scoring-Reference)**
 A complete reference for every detection signal, its point value, and what triggers it. Includes worked examples showing how scores are calculated for common hit patterns. Start here if a request scored in a way you didn't expect.
+
+**[API Reference](API-Reference)**
+Endpoints for automation and integration, including `/export/json`, `/export/csv`, and `/feed/ips.txt`. Covers authentication, parameters, and usage patterns.
 
 ---
 
@@ -29,6 +42,9 @@ Setting up a scripted input or HTTP Event Collector push, recommended props.conf
 **[Threat Feed Integration](Threat-Feed-Integration)**
 Consuming `/feed/ips.txt` from fail2ban, iptables via cron, pfSense URL table aliases, and a generic file-based approach for any tool that accepts an IP list.
 
+**[Webhook Integration](Webhook-Integration)**
+Sending event notifications to external systems such as Slack, Discord, or custom endpoints. Includes payload format, deduplication behavior, and integration examples.
+
 ---
 
 ## Operations
@@ -38,6 +54,9 @@ Initial setup with `geoipupdate`, verifying the databases are being read correct
 
 **[Tuning Guide](Tuning-Guide)**
 How to approach skip patterns, ASN rules, scoring thresholds, and feed settings for different deployment scenarios. Covers phishing simulation setups, passive honeypot deployments, and performance considerations as data volume grows.
+
+**[Troubleshooting](Troubleshooting)**
+Common issues and how to resolve them, including proxy misconfiguration, scoring anomalies, API problems, and GeoIP issues.
 
 ---
 
