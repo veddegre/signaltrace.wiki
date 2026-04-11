@@ -1,5 +1,3 @@
-# Request Processing & Scoring Pipeline
-
 This page describes what happens internally when a request hits a SignalTrace endpoint.
 
 SignalTrace processes every request synchronously — there are no background workers, queues, or delayed processing. All scoring and classification happens at request time.
