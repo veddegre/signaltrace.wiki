@@ -1,5 +1,3 @@
-# Scoring Reference
-
 Every request receives a score from 0 (definitely a bot) to 100 (definitely human). The score is calculated by `calculateConfidence()` in `helpers.php` and is applied to every tracked request before it is stored.
 
 ---
