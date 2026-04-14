@@ -19,7 +19,7 @@ How to design and use tokens effectively for phishing simulations, honeypots, an
 **[Scoring Reference](https://github.com/veddegre/signaltrace/wiki/Scoring-Reference)**
 A complete reference for every detection signal, its point value, and what triggers it. Includes worked examples showing how scores are calculated for common hit patterns. Start here if a request scored in a way you didn't expect.
 
-**[IP Overrides & Country Rules](https://github.com/veddegre/signaltrace/wiki/Home/IP-Overrides-&-Country-Rules)**
+**[IP Overrides & Country Rules](https://github.com/veddegre/signaltrace/wiki/IP-Overrides-&-Country-Rules)**
 How to permanently block or allow specific IPs bypassing scoring entirely, and how to apply score penalties by country code. Covers when to use each, how they interact with the threat feed, and how overrides take priority over all other signals.
 
 **[API Reference](https://github.com/veddegre/signaltrace/wiki/API-Reference)]**
