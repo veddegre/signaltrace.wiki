@@ -1,5 +1,3 @@
-# Webhook Integration
-
 SignalTrace fires a webhook when a new IP is classified as bot. The webhook deduplicates per IP per 5 minutes — if the same IP triggers another bot classification within 5 minutes of the first, the webhook does not fire again.
 
 ---
