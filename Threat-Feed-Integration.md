@@ -1,5 +1,3 @@
-# Threat Feed Integration
-
 SignalTrace generates eight threat feed endpoints covering IPv4 and IPv6 in four formats each. All endpoints require admin authentication (HTTP Basic Auth or Bearer token via the export API token).
 
 ---
