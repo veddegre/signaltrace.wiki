@@ -19,8 +19,11 @@ How to design and use tokens effectively for phishing simulations, honeypots, an
 **[Scoring Reference](Scoring-Reference)**
 A complete reference for every detection signal, its point value, and what triggers it. Includes worked examples showing how scores are calculated for common hit patterns. Start here if a request scored in a way you didn't expect.
 
+**[IP Overrides & Country Rules](IP-Overrides-&-Country-Rules)**
+How to permanently block or allow specific IPs bypassing scoring entirely, and how to apply score penalties by country code. Covers when to use each, how they interact with the threat feed, and how overrides take priority over all other signals.
+
 **[API Reference](API-Reference)**
-Endpoints for automation and integration, including `/export/json`, `/export/csv`, and `/feed/ips.txt`. Covers authentication, parameters, and usage patterns.
+Endpoints for automation and integration, including `/export/json`, `/export/csv`, and the threat feed endpoints. Covers authentication, parameters, and usage patterns.
 
 ---
 
