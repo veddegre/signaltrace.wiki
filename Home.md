@@ -1,6 +1,6 @@
 This wiki covers operational detail that goes beyond the README — deployment guides, integration walkthroughs, tuning advice, and reference material for people running SignalTrace in production.
 
-If you're installing for the first time, start with the [[README](https://github.com/veddegre/signaltrace/blob/main/README.md) in the main repository.
+If you're installing for the first time, start with the [README](https://github.com/veddegre/signaltrace/blob/main/README.md) in the main repository.
 
 ---
 
@@ -22,7 +22,7 @@ A complete reference for every detection signal, its point value, and what trigg
 **[IP Overrides & Country Rules](https://github.com/veddegre/signaltrace/wiki/IP-Overrides-&-Country-Rules)**
 How to permanently block or allow specific IPs bypassing scoring entirely, and how to apply score penalties by country code. Covers when to use each, how they interact with the threat feed, and how overrides take priority over all other signals.
 
-**[API Reference](https://github.com/veddegre/signaltrace/wiki/API-Reference)]**
+**[API Reference](https://github.com/veddegre/signaltrace/wiki/API-Reference)**
 Endpoints for automation and integration, including `/export/json`, `/export/csv`, and the threat feed endpoints. Covers authentication, parameters, and usage patterns.
 
 ---
@@ -55,7 +55,7 @@ Sending event notifications to external systems such as Slack, Discord, Teams, P
 **[GeoIP Setup and Maintenance](https://github.com/veddegre/signaltrace/wiki/GeoIP-Setup-and-Maintenance)**
 Initial setup with `geoipupdate`, verifying the databases are being read correctly, setting up a weekly cron job for updates, and what happens when GeoIP is missing or stale.
 
-**[Tuning Guide](https://github.com/veddegre/signaltrace/wiki/Tuning-Guide)]**
+**[Tuning Guide](https://github.com/veddegre/signaltrace/wiki/Tuning-Guide)**
 How to approach skip patterns, ASN rules, country rules, scoring thresholds, and feed settings for different deployment scenarios. Covers phishing simulation setups, passive honeypot deployments, and performance considerations as data volume grows.
 
 **[Troubleshooting](https://github.com/veddegre/signaltrace/wiki/Troubleshooting)**
