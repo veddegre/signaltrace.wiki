@@ -1,4 +1,4 @@
-SignalTrace's default configuration is conservative — it logs broadly and lets you decide what to act on. This page covers how to tune skip patterns, ASN rules, scoring thresholds, and feed settings for different deployment scenarios.
+SignalTrace's default configuration is conservative — it logs broadly and lets you decide what to act on. This page covers how to tune skip patterns, ASN rules, country rules, IP overrides, scoring thresholds, and feed settings for different deployment scenarios.
 
 ---
 
@@ -37,6 +37,32 @@ ASN rules add a configurable score penalty for traffic from specific autonomous 
 **Your own infrastructure.** If you're running tests or generating known traffic from a specific ASN you own, add it with the Exclude from Feed flag checked. The scoring still applies, but your own IPs won't pollute the threat feed.
 
 The penalty is added after all other scoring signals. A rule of 25 on an ASN means a request that would otherwise score 30 (suspicious) ends up at 5 (bot). Start conservative — a 10-point penalty is meaningful without being heavy-handed.
+
+---
+
+## Country Rules
+
+Country rules apply a score penalty to all traffic originating from a specific country code. They work the same way as ASN rules but are broader — every hit from that country takes the penalty regardless of ASN.
+
+Use country rules when you're seeing consistent bot traffic concentrated in specific countries that you have no legitimate reason to expect real users from. For a targeted phishing simulation sent to a specific organisation, you might add moderate penalties (10–15) on countries outside your expected geography to push borderline classifications toward bot without hard-blocking them.
+
+**Avoid using country rules as a substitute for ASN rules.** Country-level penalties affect all traffic from that country, including legitimate traffic you might not have anticipated. ASN rules are more surgical — prefer them when you can identify the specific network generating noise.
+
+**Country rules and the threat feed.** Country penalties affect scoring, which in turn affects threat feed eligibility. An IP that scores just above the feed threshold without a country penalty may fall below it once the penalty is applied. This is intentional — the feed is meant to reflect your actual threat assessment, not just raw signal counts.
+
+---
+
+## IP Overrides
+
+IP overrides let you permanently block or allow a specific IP, bypassing scoring entirely.
+
+**Block overrides** force an IP into the threat feed regardless of its confidence score. Use this for IPs you've confirmed are malicious through out-of-band means — threat intelligence, incident response findings, or manual review. A blocked IP appears in `/feed/ips.txt` even if it has never hit your honeypot.
+
+**Allow overrides** exclude an IP from the threat feed and suppress its feed eligibility permanently. Use this for your own infrastructure, known security scanners you've authorised, or partner IPs that legitimately interact with your tracked paths. The IP is still logged and scored — it just never appears in the feed output.
+
+IP overrides take priority over all other rules. An allowed IP will never appear in the feed even if it scores 0 and hits dozens of tokens. A blocked IP will always appear in the feed even if every request it makes looks like a real browser.
+
+**When to use overrides vs ASN rules:** if a single IP is causing problems, use an override. If an entire network range is generating noise, use an ASN rule. Overrides are precise; ASN rules are scalable.
 
 ---
 
