@@ -1,163 +1,151 @@
-SignalTrace can be visualized in Grafana using one of two datasource approaches depending on your deployment.
+# Grafana Integration
+
+SignalTrace includes a pre-built Grafana dashboard that visualises honeypot activity using the [Infinity datasource](https://grafana.com/grafana/plugins/yesoreyeram-infinity-datasource/). The dashboard pulls from three dedicated aggregation endpoints that do server-side grouping, avoiding the need for Grafana transformations.
 
 ---
 
-## Choosing an Approach
+## Prerequisites
 
-| | Infinity Datasource | SQLite Datasource |
-|---|---|---|
-| **Works with** | Any SignalTrace deployment | Same-host or network-accessible SQLite file |
-| **Data source** | `/export/json` HTTP endpoint | Database file directly |
-| **Requires** | Export API token | File path access to `database.db` |
-| **Best for** | Remote Grafana, Docker, cloud | Grafana on same host as SignalTrace |
-| **Refresh lag** | Export window setting | Real-time |
+- A Grafana instance (Grafana Cloud free tier works)
+- The [Infinity datasource plugin](https://grafana.com/grafana/plugins/yesoreyeram-infinity-datasource/) installed
+- An export API token configured in `config.local.php`:
 
----
+```php
+define('EXPORT_API_TOKEN', 'your-generated-token');
+```
 
-## Option A — Infinity Datasource (recommended)
-
-The Infinity datasource plugin polls the `/export/json` endpoint over HTTP. Works with any SignalTrace deployment.
-
-### 1. Install the plugin
+Generate a token with:
 
 ```bash
-grafana-cli plugins install yesoreyeram-infinity-datasource
-sudo systemctl restart grafana-server
+openssl rand -hex 32
 ```
-
-Or in Grafana Cloud: **Administration → Plugins → search "Infinity"**.
-
-### 2. Add the datasource
-
-1. Go to **Connections → Data Sources → Add new**
-2. Search for **Infinity** and select it
-3. Name it `SignalTrace Infinity`
-4. No URL needed at the datasource level — URLs are set per panel
-5. Click **Save & Test**
-
-### 3. Configure authentication
-
-SignalTrace export endpoints accept a Bearer token. Set your export API token in each panel's URL options header:
-
-```
-Authorization: Bearer your-export-api-token
-```
-
-The dashboard template variable `SIGNALTRACE_TOKEN` handles this automatically once you set it after import.
-
-### 4. Import the dashboard
-
-1. Go to **Dashboards → Import**
-2. Upload `grafana_dashboard_infinity.json` or paste its contents
-3. Select your **Infinity** datasource when prompted
-4. Set the `SIGNALTRACE_URL` variable to your SignalTrace base URL (e.g. `https://yourdomain.example`)
-5. Set the `SIGNALTRACE_TOKEN` variable to your export API token
-
-### 5. Notes on the export window
-
-The `/export/json` endpoint returns data within the configured export time window (default 168 hours). To change what Grafana sees, adjust the **Export Window Hours** setting in SignalTrace Settings. The endpoint does not support arbitrary time ranges — for time-based filtering, use the SQLite approach instead.
 
 ---
 
-## Option B — SQLite Datasource
+## Step 1 — Configure the Infinity Datasource
 
-The SQLite datasource reads the database file directly. Only practical when Grafana runs on the same host as SignalTrace, or when the `data/` directory is accessible via a network mount.
+In Grafana, go to **Connections → Data Sources → Add new data source** and search for **Infinity**.
 
-### 1. Install the plugin
+Name it **SignalTrace Infinity** (the dashboard variable defaults to this name).
 
-```bash
-grafana-cli plugins install frser-sqlite-datasource
-sudo systemctl restart grafana-server
+Under **Authentication**:
+- Set **Auth type** to **Bearer Token**
+- Paste your export API token
+
+Under **Allowed Hosts**, add your SignalTrace domain:
+```
+https://your-signaltrace-domain.example
 ```
 
-### 2. Add the datasource
-
-1. Go to **Connections → Data Sources → Add new**
-2. Search for **SQLite** and select it
-3. Name it `SignalTrace SQLite`
-4. Set the **Path** to your database file: `/var/www/signaltrace/data/database.db`
-5. Click **Save & Test**
-
-Grafana needs read access to the file. The database is owned by `www-data` with mode `664`, so add the Grafana service user to the `www-data` group:
-
-```bash
-sudo usermod -aG www-data grafana
-sudo systemctl restart grafana-server
-```
-
-### 3. Import the dashboard
-
-1. Go to **Dashboards → Import**
-2. Upload `grafana_dashboard_sqlite.json` or paste its contents
-3. Select your **SignalTrace SQLite** datasource when prompted
-
-### 4. Notes on the SQLite approach
-
-The SQLite datasource reads the live database in real time. The dashboards query the last 24 hours using `datetime('now', '-24 hours')`. To change the window, edit the query in each panel.
-
-Because Grafana reads the database directly while Apache also writes to it, enable WAL mode to avoid lock contention — SignalTrace enables this by default (`PRAGMA journal_mode = WAL`), so no additional configuration is needed.
+Save and test the datasource.
 
 ---
 
-## Dashboard Contents
+## Step 2 — Import the Dashboard
 
-Both dashboards include the same panels:
+The dashboard JSON is included in the repository at `grafana/signaltrace-dashboard.json`.
 
-**Stat row**
-- Total Events
-- Bot Events
-- Unique IPs
-- Avg Confidence Score
-- Bot %
+In Grafana, go to **Dashboards → Import**, upload the JSON file, and fill in the two prompted variables:
 
-**Charts**
-- Confidence Label Distribution (donut)
-- Events Over Time (timeseries, coloured by label)
-- Top Source IPs (horizontal bar)
-- Top Countries (horizontal bar)
-- Top ASN Organisations (horizontal bar)
-- Behavioral Signal Hits — burst activity, rapid repeat, fast repeat, multi-token scan
-- Recent Events (table with colour-coded labels)
+| Variable | Description |
+|----------|-------------|
+| **Infinity Datasource** | Select your `SignalTrace Infinity` datasource |
+| **SignalTrace Base URL** | Your full domain, e.g. `https://your-signaltrace-domain.example` |
+
+There is no token variable — authentication is handled entirely by the datasource configuration.
 
 ---
 
-## Colour Reference
+## API Endpoints
 
-The dashboards use the same colour palette as the SignalTrace admin UI:
+The dashboard uses three aggregation endpoints in addition to the standard export:
 
-| Label | Colour |
-|---|---|
-| `bot` | `#ef4444` (red) |
-| `suspicious` | `#f59e0b` (amber) |
-| `likely-human` | `#38bdf8` (sky blue) |
-| `human` | `#22c55e` (green) |
+### `/export/stats`
+
+Returns a single JSON object with summary counts. Used by all four stat panels and the pie chart.
+
+```json
+{
+  "total": 4181,
+  "bot_count": 3978,
+  "suspicious_count": 199,
+  "likely_human_count": 4,
+  "human_count": 0,
+  "unique_ips": 775,
+  "avg_confidence_score": 2.2
+}
+```
+
+### `/export/by-ip?limit=10`
+
+Returns top IPs by hit count, pre-sorted descending. Used by the Top Source IPs panel.
+
+```json
+[
+  { "ip": "185.177.72.61", "ip_org": "Bucklog SARL", "ip_country": "FR", "hits": 659 },
+  ...
+]
+```
+
+### `/export/by-country?limit=10`
+
+Returns top countries by hit count, pre-sorted descending. Used by the Top Countries panel.
+
+```json
+[
+  { "country": "FR", "hits": 699 },
+  { "country": "US", "hits": 667 },
+  ...
+]
+```
+
+### `/export/json`
+
+The full event export. Used by the Recent Events table. Supports the same filter parameters as the admin dashboard (`date_from`, `date_to`, `ip`, `path`, `visitor`).
+
+All endpoints authenticate via `Authorization: Bearer <token>` header, which the datasource sends automatically once configured.
 
 ---
 
-## Alerting
+## Dashboard Panels
 
-Grafana alerting can be configured on any panel. Useful alert conditions:
+| Panel | Type | Endpoint |
+|-------|------|----------|
+| Total Events | Stat | `/export/stats` → `total` |
+| Bot Events | Stat | `/export/stats` → `bot_count` |
+| Unique IPs | Stat | `/export/stats` → `unique_ips` |
+| Avg Confidence Score | Stat | `/export/stats` → `avg_confidence_score` |
+| Confidence Label Distribution | Pie chart | `/export/stats` → label counts |
+| Top Source IPs | Bar gauge | `/export/by-ip` |
+| Top Countries | Bar gauge | `/export/by-country` |
+| Recent Events | Table | `/export/json` |
 
-**Bot spike** — alert when bot events in the last 15 minutes exceed a threshold:
-```sql
-SELECT COUNT(*) FROM clicks 
-WHERE confidence_label = 'bot' 
-AND clicked_at >= datetime('now', '-15 minutes')
+---
+
+## Time Range
+
+The dashboard defaults to **Last 168 hours** (7 days), matching SignalTrace's default export window. The aggregation endpoints respect the `date_from` and `date_to` filter parameters if you want to scope queries to a specific range.
+
+---
+
+## Nginx Note
+
+If SignalTrace runs behind Nginx, the `Authorization` header must be passed through to PHP. Add this to your Nginx server block:
+
+```nginx
+fastcgi_param HTTP_AUTHORIZATION $http_authorization;
 ```
 
-**Behavioral signals** — alert when burst or rapid repeat hits appear:
-```sql
-SELECT COUNT(*) FROM clicks 
-WHERE clicked_at >= datetime('now', '-15 minutes')
-AND (confidence_reason LIKE '%burst_activity%' 
-  OR confidence_reason LIKE '%rapid_repeat%')
+Or if using proxy_pass:
+
+```nginx
+proxy_set_header Authorization $http_authorization;
 ```
 
-**New IP override hits** — alert when a blocked IP makes a request:
-```sql
-SELECT COUNT(*) FROM clicks 
-WHERE clicked_at >= datetime('now', '-15 minutes')
-AND confidence_reason LIKE '%ip_override:block%'
-```
+Without this, the Bearer token will be stripped and all API requests will return 401.
 
-Configure alert contact points in **Alerting → Contact Points** and attach them to alert rules on each panel.
+Apache passes the `Authorization` header through automatically when the following is present in `.htaccess` (already included in the default SignalTrace config):
+
+```apache
+SetEnvIf Authorization "^(.*)$" HTTP_AUTHORIZATION=$1
+```
