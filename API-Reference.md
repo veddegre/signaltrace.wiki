@@ -1,5 +1,3 @@
-# API Reference
-
 SignalTrace exposes simple endpoints for automation and integration.
 
 ---
