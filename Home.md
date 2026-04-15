@@ -23,7 +23,7 @@ A complete reference for every detection signal, its point value, and what trigg
 How to permanently block or allow specific IPs bypassing scoring entirely, and how to apply score penalties by country code. Covers when to use each, how they interact with the threat feed, and how overrides take priority over all other signals.
 
 **[API Reference](https://github.com/veddegre/signaltrace/wiki/API-Reference)**
-Endpoints for automation and integration, including `/export/json`, `/export/csv`, and the threat feed endpoints. Covers authentication, parameters, and usage patterns.
+Endpoints for automation and integration, including `/export/json`, `/export/csv`, `/export/stats`, `/export/by-ip`, `/export/by-country`, and the threat feed endpoints. Covers authentication, parameters, and usage patterns.
 
 ---
 
@@ -38,6 +38,9 @@ How to configure `TRUSTED_PROXY_IP` so client IPs are recorded correctly when ru
 ---
 
 ## Integration
+
+**[Grafana Integration](https://github.com/veddegre/signaltrace/wiki/Grafana-Integration)**
+Setting up the Infinity datasource, importing the pre-built dashboard, and configuring Bearer token authentication. Covers all three aggregation endpoints (`/export/stats`, `/export/by-ip`, `/export/by-country`) and Nginx header passthrough requirements.
 
 **[Splunk Integration](https://github.com/veddegre/signaltrace/wiki/Splunk-Integration)**
 Setting up a scripted input or HTTP Event Collector push, recommended props.conf and inputs.conf configuration, useful searches, and how to use the threat feed as a Splunk lookup table.
