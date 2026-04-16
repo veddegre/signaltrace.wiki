@@ -8,7 +8,7 @@ Demo mode is entirely opt-in. The banner and reset mechanism have no effect on s
 
 Demo mode involves three components:
 
-1. **`DEMO_MODE` constant** — set in `config.local.php` to enable the banner
+1. **`DEMO_MODE` constant** — set in `config.local.php` to enable the banner and all restrictions
 2. **`includes/demo-banner.php`** — the banner rendered at the top of every admin page
 3. **`demo-reset.sh`** — a cron script that drops and recreates the database on a schedule
 
@@ -21,28 +21,32 @@ The banner reads a timestamp file written by the reset script to display a live 
 Set the following in `includes/config.local.php`:
 
 ```php
-define('DEMO_MODE', true);
+define('DEMO_MODE',           true);
+define('DEMO_ADMIN_USERNAME', 'demo');
+define('DEMO_ADMIN_PASSWORD', 'yourpassword');
 ```
 
-This is the only change required in the application itself. The banner is included in the repository at `includes/demo-banner.php` and is inert unless `DEMO_MODE` is explicitly set.
+`DEMO_ADMIN_USERNAME` and `DEMO_ADMIN_PASSWORD` are display-only — they appear in the banner so visitors know how to log in. They do not set the actual admin credentials. Your real password hash is set separately via `ADMIN_PASSWORD_HASH`.
 
 ---
 
-## The Demo Banner
+## Locked Settings
 
-When `DEMO_MODE` is true, the banner renders at the top of every admin page. It shows a live countdown to the next reset, driven by a timestamp file at `data/.last_reset`.
+When `DEMO_MODE` is true, the following settings are locked in the UI and protected at the action layer. Even a crafted POST request cannot change them — the server ignores submitted values and reads from the database instead.
 
-The banner reads `data/.last_reset`, which contains a Unix epoch timestamp written by the reset script. If the file does not exist the banner degrades gracefully and shows static text without a countdown.
+**Locked fields in Settings:**
+- App Name
+- Base URL
+- Default Redirect URL
+- Threat Webhook URL and Template
+- Token Webhook URL and Template
+- Redirect Rate Limit count and window
 
-The credentials shown in the banner come from `DEMO_ADMIN_USERNAME` and `DEMO_ADMIN_PASSWORD` constants, which you define in `config.local.php`:
+**Locked actions:**
+- Data Retention settings
+- Manual Cleanup
 
-```php
-define('DEMO_MODE', true);
-define('DEMO_ADMIN_USERNAME', 'demo');
-define('DEMO_ADMIN_PASSWORD', 'trysignaltrace');
-```
-
-The password constant is display-only — it does not set the actual admin password. Your admin password hash is set separately via `ADMIN_PASSWORD_HASH` in `config.local.php` or via the `SIGNALTRACE_ADMIN_PASSWORD_HASH` environment variable in Docker.
+These restrictions exist to prevent visitors from redirecting the honeypot at third-party targets, exfiltrating data via webhooks, or wiping the database. All other settings — display preferences, export thresholds, scoring rules, country rules, IP overrides, skip patterns, and ASN rules — remain fully functional so visitors can explore how the tool works.
 
 ---
 
@@ -50,20 +54,10 @@ The password constant is display-only — it does not set the actual admin passw
 
 The reset script is not included in the repository — it is specific to your demo infrastructure. At a high level, a reset script needs to:
 
-1. **Drop and recreate the database** — remove `data/database.db`, then apply `db/schema.sql` and `db/seed.sql` using the `sqlite3` CLI
-2. **Restore any settings that the seed leaves blank** — `base_url` in particular must be set after every reset, since the seed data leaves it empty and the threat feed URLs and export endpoints displayed in Settings depend on it
-3. **Set file ownership and permissions correctly** — the recommended approach is a dedicated non-web-server service account (e.g. `signaltrace`) that owns all application files, with the web server user (e.g. `www-data`) in that group for read access only. Specific rules:
-
-   - `data/database.db` — owned by the service account, group `www-data`, permissions `664` so SQLite can write
-   - `data/` directory — owned by the service account, group `www-data`, permissions `775` so SQLite can create temporary WAL and journal files
-   - `data/.last_reset` — owned by root or the service account, permissions `644`; the web server only reads this, the reset script writes it
-   - `public/` — owned by the service account, group `www-data`, permissions `755` on directories and `644` on files; the web server needs read access but never write access
-   - `includes/` — same as `public/`: `755` directories, `644` files, no web server write access
-   - `config.local.php` — `640` so only the service account and group can read it; world-readable config is a significant risk on a demo instance
-   - Remove files that should not be web-accessible: `setup.sh`, `Dockerfile`, `docker-compose*.yml`, `.env*`, `README.md`, `CHANGELOG.md`, `CONTRIBUTING.md`, `db/`, `.github/`, and any editor or temp files. These should either be outside the document root entirely or explicitly denied in your Apache or Nginx config.
-   - Ensure `public/` is the only directory served by the web server. Everything else — `includes/`, `data/`, `db/`, `vendor/` — should be outside the document root or blocked at the web server level.
-
-4. **Write the reset timestamp** — write the current Unix epoch to `data/.last_reset` so the countdown banner has an accurate starting point. Permissions and ownership as described above — the web server reads, the reset script writes.
+1. **Drop and recreate the database** — build a fresh database in a temp file by applying `db/schema.sql` and `db/seed.sql` using the `sqlite3` CLI, then atomically swap it into place
+2. **Restore settings that the seed leaves blank** — `base_url`, `app_name`, `default_redirect_url`, and the rate limit settings must be set after every reset since the seed data leaves them at defaults. Use `INSERT OR REPLACE INTO settings` directly against the temp database before swapping it in
+3. **Fix file ownership and permissions** — the database file should be owned by a dedicated non-web-server user with the web server user in the group. The database needs group write permission (`660`) so SQLite can function. The data directory needs group write and execute (`770`) so SQLite can create temporary WAL and journal files
+4. **Write the reset timestamp** — write the current Unix epoch to `data/.last_reset` so the countdown banner has an accurate starting point. This file only needs to be readable by the web server — `640` with the service account or root as owner is sufficient since only the reset script writes it
 
 ### Cron Entry
 
@@ -75,13 +69,21 @@ Run the script on whatever interval matches your reset interval — the live dem
 
 ---
 
+## Cloudflare Access and Demo Mode
+
+When `DEMO_MODE` is true, Cloudflare Access JWT verification is skipped entirely. This is intentional — the demo is a public instance and visitors should not need to be members of your Cloudflare Access policy to use it.
+
+If you run both a demo instance and a protected production instance, configure Cloudflare Access only on the production domain/subdomain and leave the demo instance without it.
+
+---
+
 ## Important Notes
 
-**The reset script bypasses the application entirely.** It operates directly on the SQLite database file using the `sqlite3` CLI. This means no PHP session state, no CSRF verification, and no application locks — it is safe to run while the app is serving traffic since SQLite handles concurrent access.
+**The reset script bypasses the application entirely.** It operates directly on the SQLite database file using the `sqlite3` CLI. This means no PHP session state, no CSRF verification, and no application locks — it is safe to run while the app is serving traffic since SQLite handles concurrent access via WAL mode.
 
 **Session data is not cleared on reset.** Admin sessions persist across resets. A visitor who was logged in before a reset will still be logged in after. This is intentional — it avoids kicking out visitors mid-session.
 
-**The demo should not have a webhook URL configured.** There is no harm in leaving it blank — the webhook only fires when a URL is set, so an unconfigured webhook is a no-op. If you do want alerts from the demo instance, point the webhook at a separate channel from your production instance.
+**The demo should not have a webhook URL configured.** There is no harm in leaving it blank — the webhook only fires when a URL is set, so an unconfigured webhook is a no-op. The webhook URL fields are locked in demo mode so visitors cannot configure them.
 
 **The export API token should be different from your production token.** The demo token will be visible in network requests from anyone using Grafana or the Splunk integration against the demo, so treat it as public.
 
