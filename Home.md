@@ -1,74 +1,34 @@
-This wiki covers operational detail that goes beyond the README — deployment guides, integration walkthroughs, tuning advice, and reference material for people running SignalTrace in production.
+# SignalTrace Wiki
 
-If you're installing for the first time, start with the [README](https://github.com/veddegre/signaltrace/blob/main/README.md) in the main repository.
+Welcome to the SignalTrace documentation. Use the pages below to configure, tune, and integrate SignalTrace for your deployment.
 
 ---
 
-## Core Concepts
+## Getting Started
 
-**[Request Processing & Scoring Pipeline](https://github.com/veddegre/signaltrace/wiki/Request-Processing-and-Scoring-Pipeline)**
-Step-by-step flow of how requests are processed, scored, and classified. Explains how signals are applied and how final scores are derived.
-
-**[Token Strategy](https://github.com/veddegre/signaltrace/wiki/Token-Strategy)**
-How to design and use tokens effectively for phishing simulations, honeypots, and tracking workflows. Covers naming conventions, feed inclusion, and common mistakes.
+- [[Installation](https://github.com/veddegre/signaltrace/wiki/Installation)](https://github.com/veddegre/signaltrace/wiki/Installation) — Docker and manual install options
+- [[Behind a Reverse Proxy](https://github.com/veddegre/signaltrace/wiki/Behind-a-Reverse-Proxy)](https://github.com/veddegre/signaltrace/wiki/Behind-a-Reverse-Proxy) — trusted proxy configuration for correct IP logging
+- [[Demo Mode](https://github.com/veddegre/signaltrace/wiki/Demo-Mode)](https://github.com/veddegre/signaltrace/wiki/Demo-Mode) — running a public demo instance with the reset banner
 
 ---
 
 ## Reference
 
-**[Scoring Reference](https://github.com/veddegre/signaltrace/wiki/Scoring-Reference)**
-A complete reference for every detection signal, its point value, and what triggers it. Includes worked examples showing how scores are calculated for common hit patterns. Start here if a request scored in a way you didn't expect.
-
-**[IP Overrides & Country Rules](https://github.com/veddegre/signaltrace/wiki/IP-Overrides-&-Country-Rules)**
-How to permanently block or allow specific IPs bypassing scoring entirely, and how to apply score penalties by country code. Covers when to use each, how they interact with the threat feed, and how overrides take priority over all other signals.
-
-**[API Reference](https://github.com/veddegre/signaltrace/wiki/API-Reference)**
-Endpoints for automation and integration, including `/export/json`, `/export/csv`, `/export/stats`, `/export/by-ip`, `/export/by-country`, and the threat feed endpoints. Covers authentication, parameters, and usage patterns.
-
----
-
-## Deployment
-
-**[Nginx](https://github.com/veddegre/signaltrace/wiki/Nginx)**
-Server block configuration, PHP-FPM setup, and HTTPS with Let's Encrypt for running SignalTrace under nginx instead of Apache.
-
-**[Behind a Reverse Proxy](https://github.com/veddegre/signaltrace/wiki/Behind-a-Reverse-Proxy)**
-How to configure `TRUSTED_PROXY_IP` so client IPs are recorded correctly when running behind nginx, a load balancer, or Cloudflare. Covers what breaks without this setting and a specific guide for Cloudflare's `CF-Connecting-IP` header.
+- [[Scoring Reference](https://github.com/veddegre/signaltrace/wiki/Scoring-Reference)](https://github.com/veddegre/signaltrace/wiki/Scoring-Reference) — all detection signals, point values, and scoring bands
+- [[IP Overrides & Country Rules](https://github.com/veddegre/signaltrace/wiki/IP-Overrides-&-Country-Rules)](https://github.com/veddegre/signaltrace/wiki/IP-Overrides-&-Country-Rules) — bypassing scoring for specific IPs and applying country penalties
+- [[API Reference](https://github.com/veddegre/signaltrace/wiki/API-Reference)](https://github.com/veddegre/signaltrace/wiki/API-Reference) — all export, aggregation, and feed endpoints with parameters and response formats
 
 ---
 
 ## Integration
 
-**[Grafana Integration](https://github.com/veddegre/signaltrace/wiki/Grafana-Integration)**
-Setting up the Infinity datasource, importing the pre-built dashboard, and configuring Bearer token authentication. Covers all three aggregation endpoints (`/export/stats`, `/export/by-ip`, `/export/by-country`) and Nginx header passthrough requirements.
-
-**[Splunk Integration](https://github.com/veddegre/signaltrace/wiki/Splunk-Integration)**
-Setting up a scripted input or HTTP Event Collector push, recommended props.conf and inputs.conf configuration, useful searches, and how to use the threat feed as a Splunk lookup table.
-
-**[Threat Feed Integration](https://github.com/veddegre/signaltrace/wiki/Threat-Feed-Integration)**
-Consuming the eight feed endpoints (IPv4 and IPv6 in plain text, Nginx deny, iptables-restore, and CIDR formats) from fail2ban, iptables via cron, pfSense URL table aliases, and a generic file-based approach for any tool that accepts an IP list.
-
-**[Webhook Integration](https://github.com/veddegre/signaltrace/wiki/Webhook-Integration)**
-Sending event notifications to external systems such as Slack, Discord, Teams, PagerDuty, or custom endpoints. Includes payload template syntax, placeholder reference, deduplication behavior, and integration examples.
+- [[Splunk Integration](https://github.com/veddegre/signaltrace/wiki/Splunk-Integration)](https://github.com/veddegre/signaltrace/wiki/Splunk-Integration) — scripted input setup, Overview and Event Investigation dashboards
+- [[Grafana Integration](https://github.com/veddegre/signaltrace/wiki/Grafana-Integration)](https://github.com/veddegre/signaltrace/wiki/Grafana-Integration) — Infinity datasource setup, dashboard import, all aggregation endpoints
+- [[Threat Feed Integration](https://github.com/veddegre/signaltrace/wiki/Threat-Feed-Integration)](https://github.com/veddegre/signaltrace/wiki/Threat-Feed-Integration) — consuming feed formats with iptables, Nginx, pfSense, and fail2ban
+- [[Webhook Integration](https://github.com/veddegre/signaltrace/wiki/Webhook-Integration)](https://github.com/veddegre/signaltrace/wiki/Webhook-Integration) — threat webhook and token webhook configuration, payload templates, Slack/Discord auto-detection
 
 ---
 
 ## Operations
 
-**[GeoIP Setup and Maintenance](https://github.com/veddegre/signaltrace/wiki/GeoIP-Setup-and-Maintenance)**
-Initial setup with `geoipupdate`, verifying the databases are being read correctly, setting up a weekly cron job for updates, and what happens when GeoIP is missing or stale.
-
-**[Tuning Guide](https://github.com/veddegre/signaltrace/wiki/Tuning-Guide)**
-How to approach skip patterns, ASN rules, country rules, scoring thresholds, and feed settings for different deployment scenarios. Covers phishing simulation setups, passive honeypot deployments, and performance considerations as data volume grows.
-
-**[Troubleshooting](https://github.com/veddegre/signaltrace/wiki/Troubleshooting)**
-Common issues and how to resolve them, including proxy misconfiguration, scoring anomalies, API problems, and GeoIP issues.
-
----
-
-## Quick Links
-
-- [README](https://github.com/veddegre/signaltrace/blob/main/README.md) — installation, configuration, and feature overview
-- [CHANGELOG](https://github.com/veddegre/signaltrace/blob/main/CHANGELOG.md) — what changed between versions
-- [CONTRIBUTING](https://github.com/veddegre/signaltrace/blob/main/CONTRIBUTING.md) — how to contribute
-- [SECURITY](https://github.com/veddegre/signaltrace/blob/main/SECURITY.md) — reporting vulnerabilities
+- [[Tuning Guide](https://github.com/veddegre/signaltrace/wiki/Tuning-Guide)](https://github.com/veddegre/signaltrace/wiki/Tuning-Guide) — skip patterns, ASN rules, country rules, feed thresholds, and deployment scenario advice
