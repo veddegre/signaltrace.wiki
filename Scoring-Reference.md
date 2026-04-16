@@ -21,118 +21,143 @@ All requests start at **50**.
 
 ## Signal Reference
 
+Signals appear in the **Reason** field of the details panel as color-coded pill tags with friendly descriptions. Hovering over a tag shows the raw signal name, which matches the values in exports, the API, and the Splunk/Grafana dashboards.
+
 ### Request Method
 
-| Signal | Points | Reason |
+| Friendly Label | Raw Signal | Points |
 |---|---|---|
-| GET request | +10 | `get_request` |
-| POST request | -25 | `post_request` |
+| GET request | `get_request` | +10 |
+| POST request | `post_request` | −25 |
 
 ### Headers
 
-| Signal | Points | Reason |
+| Friendly Label | Raw Signal | Points |
 |---|---|---|
-| `Accept` header missing | -15 | `accept_missing` |
-| `Accept-Language` header missing | -10 | `accept_language_missing` |
-| `Accept: */*` (wildcard only) | -15 | `accept_wildcard` |
+| Missing Accept header | `accept_missing` | −15 |
+| Missing Accept-Language header | `accept_language_missing` | −10 |
+| Missing Accept-Encoding header | `accept_encoding_missing` | −5 |
+| Accept: */* (no content preference) | `accept_wildcard` | −15 |
 
 ### User Agent
 
-| Signal | Points | Reason |
+| Friendly Label | Raw Signal | Points |
 |---|---|---|
-| Browser UA with supporting browser headers | +10 | `browser_ua` |
-| Browser UA with no supporting browser headers | -10 | `browser_ua_unsupported` |
-| Known automation UA signature | -20 | `known_automation_ua` |
+| Browser-like user-agent | `browser_ua` | +10 |
+| Browser UA with no supporting headers (likely spoofed) | `browser_ua_unsupported` | −10 |
+| Known automation user-agent | `known_automation_ua` | −20 |
 
-Supporting browser headers: `Accept-Language`, `Sec-Fetch-Mode`, or `Sec-CH-UA`. A browser-looking UA with none of these is treated as a spoofed UA.
+Supporting browser headers are `Accept-Language`, `Sec-Fetch-Mode`, or `Sec-CH-UA`. A browser-looking UA with none of these present is treated as a spoofed UA and penalised instead of rewarded.
 
 ### Sec-Fetch Headers
 
-These checks are skipped for Safari UAs, which do not send Sec-Fetch headers consistently.
+These checks are skipped entirely for Safari UAs, which do not send Sec-Fetch headers consistently. For Safari, only contradictory headers (present but inconsistent) are penalised.
 
-| Signal | Points | Reason |
+| Friendly Label | Raw Signal | Points |
 |---|---|---|
-| All three Sec-Fetch headers missing | -10 | `sec_fetch_missing` |
-| One or two Sec-Fetch headers missing | -8 | `sec_fetch_incomplete` |
-| `Sec-Fetch-Mode: navigate` with correct `site` and `dest` | +5 | `sec_fetch_navigate` |
+| Missing Sec-Fetch headers | `sec_fetch_missing` | −10 |
+| Incomplete Sec-Fetch headers | `sec_fetch_incomplete` | −8 |
+| Contradictory Sec-Fetch headers | `sec_fetch_inconsistent` | −10 |
+| Sec-Fetch navigation headers present | `sec_fetch_navigate` | +5 |
+
+`sec_fetch_missing` fires when all three Sec-Fetch headers are absent. `sec_fetch_incomplete` fires when one or two are missing. `sec_fetch_inconsistent` fires when headers are present but the combination is contradictory (e.g. `Sec-Fetch-Mode: navigate` with an unexpected site or destination value).
 
 ### Client Hints
 
-Only applied when the UA claims to be Chromium-based.
+Only applied when the UA claims to be Chromium-based. Safari and Firefox never send Client Hints headers, so their absence is not penalised for non-Chromium UAs.
 
-| Signal | Points | Reason |
+| Friendly Label | Raw Signal | Points |
 |---|---|---|
-| `Sec-CH-UA` missing on Chromium UA | -10 | `sec_ch_ua_missing` |
+| Missing Sec-CH-UA (Client Hints) | `sec_ch_ua_missing` | −8 |
 
 ### Referer
 
-| Signal | Points | Reason |
+| Friendly Label | Raw Signal | Points |
 |---|---|---|
-| No referer header | -5 | `no_referer` |
-| Own domain in referer on root path | -15 | `self_referer_root` |
+| No Referer header | `no_referer` | −5 |
+| Request from own domain (self-referrer) | `self_referer_root` | −15 |
+
+`self_referer_root` only fires on the root path (`/`) when the configured `SELF_REFERER_DOMAIN` is present in the Referer header.
 
 ### Host Header
 
-| Signal | Points | Reason |
+| Friendly Label | Raw Signal | Points |
 |---|---|---|
-| Raw IP address in Host header | -15 | `host_raw_ip` |
+| Raw IP address in Host header | `host_raw_ip` | −15 |
 
-### Query String
+### Request Pattern
 
-| Signal | Points | Reason |
+| Friendly Label | Raw Signal | Points |
 |---|---|---|
-| Exploit-like patterns in query string | -40 | `exploit_like_query` |
+| Exploit-like query string | `exploit_like_query` | −40 |
+| Bot-like request pattern | `bot_signal` | −25 |
+
+`bot_signal` fires when `detectBot()` detects early bot indicators: a HEAD request, a known automation UA, an exploit-like query string on a POST, or a raw IP in the Host header. It is evaluated before `calculateConfidence()` runs and represents the pre-scoring detection pass.
 
 ### ASN / Organisation
 
-| Signal | Points | Reason |
+| Friendly Label | Raw Signal | Points |
 |---|---|---|
-| Hosting or datacenter provider detected | -20 | `hosting_provider` |
-| Backbone or transit network detected | -10 | `backbone_network` |
-| Active ASN rule match | configurable | `asn_rule` |
+| Hosting / datacenter IP range | `hosting_provider_ip` | −8 |
+| ASN rule match | `asn_rule:<asn>` | configurable |
+
+`hosting_provider_ip` is triggered by matching the ASN organisation name against a list of known cloud, CDN, VPS, and datacenter providers, as well as generic keywords like `datacenter`, `colocation`, and `dedicated server`.
+
+ASN rules are configured in the ASN Rules tab. The penalty is the value set on the rule. The reason includes the matched ASN number, e.g. `asn_rule:8075`.
 
 ### Path Risk
 
-| Signal | Points | Reason |
+| Friendly Label | Raw Signal | Points |
 |---|---|---|
-| High-risk path (`.env`, webshells, credentials) | -40 | `path:<value>` |
-| Medium-risk path (wp-admin, phpmyadmin, actuators) | -25 | `path:<value>` |
+| High-risk path (`<value>`) | `path:<value>` | −40 |
+| High-risk path (`<value>`) | `path:<value>` | −25 |
+
+High-risk paths (−40) include `.env`, credential and config file probes, webshells, `.git`, and framework debug endpoints. Medium-risk paths (−25) include WordPress admin and login paths, phpMyAdmin, Swagger, GraphQL, Spring Boot actuators, and similar admin panel probes.
+
+Only the first matching path signal fires per request.
 
 ### Behavioral Signals
 
-| Signal | Points | Reason |
+| Friendly Label | Raw Signal | Points |
 |---|---|---|
-| Repeat request within 1 second | -40 | `rapid_repeat` |
-| Repeat request within 3 seconds | -20 | `fast_repeat` |
-| 5+ events in the last 10 seconds | -30 | `burst_activity` |
-| 3+ distinct tokens in the last 30 seconds | -35 | `multi_token_scan` |
+| Rapid repeat requests | `rapid_repeat` | −40 |
+| Fast repeat requests | `fast_repeat` | −20 |
+| Burst activity (many requests in short window) | `burst_activity` | −30 |
+| Multi-token scan (hit multiple paths) | `multi_token_scan` | −35 |
+
+| Signal | Condition |
+|---|---|
+| `rapid_repeat` | Same IP seen again within 1 second |
+| `fast_repeat` | Same IP seen again within 3 seconds |
+| `burst_activity` | 5 or more events from the same IP in the last 10 seconds |
+| `multi_token_scan` | 3 or more distinct tokens hit by the same IP in the last 30 seconds |
 
 ### Country Rules
 
-| Signal | Points | Reason |
+| Friendly Label | Raw Signal | Points |
 |---|---|---|
-| Active country rule for request's country | configurable (1–100) | `country_penalty:XX` |
+| Country penalty (`<code>`) | `country_penalty:<XX>` | configurable (1–100) |
 
-Country rules are applied after all other signals. The penalty is subtracted from the running score before the final label is assigned.
+Country rules are configured in the Country Rules tab. The penalty is subtracted from the running score after all other signals have been applied. The reason includes the matched country code, e.g. `country_penalty:CN`.
 
 ---
 
 ## IP Overrides
 
-IP overrides bypass all scoring. When an active override exists:
+IP overrides bypass all scoring entirely. When an active override exists for the requesting IP, no signals are evaluated and the classification is pinned:
 
-| Override Mode | Score | Label | Reason |
+| Override Mode | Score | Label | Raw Reason |
 |---|---|---|---|
 | Block | 0 | `bot` | `ip_override:block` |
 | Allow | 100 | `human` | `ip_override:allow` |
 
-No signals are evaluated. The override is applied in `collectRequestData()` before `calculateConfidence()` is called.
+Overrides are applied in `collectRequestData()` before `calculateConfidence()` is called.
 
 ---
 
 ## Score Clamping
 
-The final score is clamped to the range 0–100 after all signals are applied.
+The final score is clamped to the range 0–100 after all signals are applied. A request that accumulates enough penalties to go negative is stored as 0.
 
 ---
 
@@ -140,12 +165,15 @@ The final score is clamped to the range 0–100 after all signals are applied.
 
 A request arrives with:
 - GET method (+10)
-- `Accept: */*` (-15)
-- No `Accept-Language` (-10)
-- Browser-looking UA but no supporting headers (-10, treated as spoofed)
-- Sec-Fetch headers missing (-10)
-- No referer (-5)
-- Hosted on a datacenter ASN (-20)
+- `Accept: */*` (−15)
+- No `Accept-Language` (−10)
+- No `Accept-Encoding` (−5)
+- Browser-looking UA but no supporting headers (−10, treated as spoofed)
+- All Sec-Fetch headers missing (−10)
+- No Referer (−5)
+- Hosted on a datacenter ASN (−8)
 
 Starting score: 50  
-After signals: 50 + 10 − 15 − 10 − 10 − 10 − 5 − 20 = **−10** → clamped to **0** → label: **bot**
+After signals: 50 + 10 − 15 − 10 − 5 − 10 − 10 − 5 − 8 = **−3** → clamped to **0** → label: **bot**
+
+The Reason field in the details panel would display these signals as color-coded tags: red for the negative signals (missing headers, spoofed UA, datacenter IP), green for the GET request bonus. Hovering any tag shows the raw signal name for cross-referencing with exports.
