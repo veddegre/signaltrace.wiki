@@ -46,8 +46,9 @@ Then run `composer install --no-dev` and redeploy.
 
 1. Log in to the [Cloudflare dashboard](https://dash.cloudflare.com) and select your account
 2. Go to **Zero Trust** in the left sidebar
-3. Navigate to **Access → Applications**
-4. Click **Add an application** and select **Self-hosted**
+3. Navigate to **Access controls → Applications**
+4. Click **Create new application**
+5. Select **Self-hosted and private** then click **Continue with Self-hosted and private**
 
 Fill in the application details:
 
@@ -55,11 +56,10 @@ Fill in the application details:
 |---|---|
 | Application name | `SignalTrace Admin` (or anything descriptive) |
 | Session duration | Your preference — `24 hours` is reasonable |
-| Application domain | `yourdomain.example/admin` |
+| Application domain | `yourdomain.example` |
+| Path | `/admin` |
 
-Under **Application domain**, make sure the path is set to `/admin` so only that path is protected. Leave all other paths unaffected.
-
-Click **Next**.
+Setting the path to `/admin` ensures only that path is protected. All other paths on your domain are unaffected.
 
 ---
 
@@ -67,7 +67,7 @@ Click **Next**.
 
 On the **Add policies** screen, you will be prompted to configure an identity provider if you haven't already.
 
-Go to **Settings → Authentication → Login methods** in Zero Trust and add one or more providers:
+Go to **Access controls → Access → Authentication** in Zero Trust and add one or more providers:
 
 - **Google** — requires a Google Cloud OAuth app (free, takes about 5 minutes)
 - **GitHub** — requires a GitHub OAuth app (free, straightforward)
@@ -100,7 +100,7 @@ Add as many rules as needed. Click **Next** then **Add application**.
 
 ## Step 5 — Find Your Application Credentials
 
-After saving the application, open it in the Access applications list and click **Edit**.
+After saving the application, find it in **Access controls → Applications** and click the three-dot menu → **Edit**.
 
 You need two values:
 
@@ -110,7 +110,7 @@ You need two values:
 a1b2c3d4e5f6...
 ```
 
-**Team domain** — shown at the top of the Zero Trust dashboard under **Settings → Custom Pages** or in the URL of your Zero Trust dashboard. It looks like:
+**Team domain** — shown in the Zero Trust dashboard URL or under **Settings → Custom Pages**. It looks like:
 
 ```
 yourteam.cloudflareaccess.com
