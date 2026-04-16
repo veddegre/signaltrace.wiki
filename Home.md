@@ -12,6 +12,12 @@ Welcome to the SignalTrace documentation. Use the pages below to configure, tune
 
 ---
 
+## Security
+
+- [Cloudflare Access](https://github.com/veddegre/signaltrace/wiki/Cloudflare-Access) — adding per-user identity and MFA in front of the admin panel using Cloudflare Zero Trust
+
+---
+
 ## Reference
 
 - [Scoring Reference](https://github.com/veddegre/signaltrace/wiki/Scoring-Reference) — all detection signals, point values, and scoring bands
