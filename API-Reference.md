@@ -1,4 +1,6 @@
-SignalTrace exposes simple endpoints for automation and integration.
+# API Reference
+
+SignalTrace exposes endpoints for automation, SIEM integration, and dashboarding.
 
 ---
 
@@ -10,11 +12,13 @@ All endpoints require authentication. Use a Bearer token in the request header:
 Authorization: Bearer <your-token>
 ```
 
-Or as a query parameter (less preferred — token may appear in server logs):
+Or as a query parameter:
 
 ```
 ?api_key=<your-token>
 ```
+
+The query parameter approach is less preferred — the token will appear in plaintext in access logs and any intermediate proxy logs. Use the Bearer header wherever possible.
 
 Configure your token in `config.local.php`:
 
@@ -24,13 +28,25 @@ define('EXPORT_API_TOKEN', 'your-generated-token');
 
 Generate one with `openssl rand -hex 32`.
 
+**Nginx note:** Nginx strips the `Authorization` header before it reaches PHP by default. Add the following to your `fastcgi_params` or server block:
+
+```nginx
+fastcgi_param HTTP_AUTHORIZATION $http_authorization;
+```
+
+If using `proxy_pass` instead of FastCGI:
+
+```nginx
+proxy_set_header Authorization $http_authorization;
+```
+
+Apache passes the header through automatically when the `SetEnvIf` directive is present in `.htaccess`, which is included in the default SignalTrace configuration.
+
 ---
 
 ## /export/json
 
-Returns all matching events as a JSON array. Used by the Grafana Recent Events table and suitable for SIEM ingestion.
-
-### Example
+Returns all matching events as a JSON array. Suitable for SIEM ingestion and the Grafana Recent Events table.
 
 ```
 GET /export/json
@@ -53,67 +69,75 @@ When no filters are provided, the export applies the configured confidence thres
 
 ## /export/csv
 
-Returns the same data as `/export/json` in CSV format. Supports the same filter parameters.
-
-### Example
+Returns the same data as `/export/json` in CSV format. Supports the same filter parameters. The response includes a `Content-Disposition: attachment` header with a timestamped filename.
 
 ```
 GET /export/csv
 ```
 
-The response includes a `Content-Disposition: attachment` header with a timestamped filename.
-
 ---
 
 ## /export/stats
 
-Returns a single JSON object with pre-aggregated summary statistics. Used by the Grafana stat panels and pie chart. Much faster than counting rows from `/export/json` for large datasets.
-
-### Example
+Returns a single JSON object with pre-aggregated summary counts. Much faster than counting rows from `/export/json` for dashboarding use cases.
 
 ```
 GET /export/stats
 ```
 
-### Response
-
 ```json
 {
-  "total": 4181,
-  "bot_count": 3978,
-  "suspicious_count": 199,
-  "likely_human_count": 4,
-  "human_count": 0,
-  "unique_ips": 775,
+  "total": 4192,
+  "bot_count": 3988,
+  "suspicious_count": 180,
+  "likely_human_count": 12,
+  "human_count": 12,
+  "unique_ips": 781,
   "avg_confidence_score": 2.2
 }
 ```
-
-### Filters
 
 Supports `date_from=` and `date_to=`. When no filters are provided, uses the configured export window from Settings.
 
 ---
 
+## /export/stats/extended
+
+Extends `/export/stats` with `unique_tokens` and `bot_pct`. Used by the Grafana stat panels and confidence donut.
+
+```
+GET /export/stats/extended
+```
+
+```json
+{
+  "total": 4192,
+  "bot_count": 3988,
+  "suspicious_count": 180,
+  "likely_human_count": 12,
+  "human_count": 12,
+  "unique_ips": 781,
+  "unique_tokens": 24,
+  "avg_confidence_score": 2.2,
+  "bot_pct": 95.1
+}
+```
+
+---
+
 ## /export/by-ip
 
-Returns top source IPs by hit count, pre-aggregated and sorted descending. Used by the Grafana Top Source IPs panel.
-
-### Example
+Returns top source IPs by hit count, pre-aggregated and sorted descending.
 
 ```
 GET /export/by-ip?limit=10
 ```
 
-### Parameters
-
 | Parameter | Default | Description |
 |-----------|---------|-------------|
-| `limit=` | 20 | Number of results to return (max 500) |
+| `limit=` | 20 | Number of results (max 500) |
 | `date_from=` | — | Start date filter |
 | `date_to=` | — | End date filter |
-
-### Response
 
 ```json
 [
@@ -126,28 +150,145 @@ GET /export/by-ip?limit=10
 
 ## /export/by-country
 
-Returns top source countries by hit count, pre-aggregated and sorted descending. Used by the Grafana Top Countries panel.
-
-### Example
+Returns top source countries by hit count, pre-aggregated and sorted descending.
 
 ```
 GET /export/by-country?limit=10
 ```
 
-### Parameters
-
 | Parameter | Default | Description |
 |-----------|---------|-------------|
-| `limit=` | 20 | Number of results to return (max 500) |
+| `limit=` | 20 | Number of results (max 500) |
 | `date_from=` | — | Start date filter |
 | `date_to=` | — | End date filter |
-
-### Response
 
 ```json
 [
   { "country": "FR", "hits": 699 },
-  { "country": "US", "hits": 667 }
+  { "country": "US", "hits": 671 }
+]
+```
+
+---
+
+## /export/by-org
+
+Returns top ASN organisations by hit count, pre-aggregated and sorted descending.
+
+```
+GET /export/by-org?limit=5
+```
+
+| Parameter | Default | Description |
+|-----------|---------|-------------|
+| `limit=` | 5 | Number of results (max 100) |
+| `date_from=` | — | Start date filter |
+| `date_to=` | — | End date filter |
+
+```json
+[
+  { "org": "Microsoft Corporation", "asn": "8075", "hits": 244 },
+  { "org": "Bucklog SARL", "asn": "57369", "hits": 179 }
+]
+```
+
+---
+
+## /export/by-token
+
+Returns top tokens/paths by hit count. Accepts an optional label filter.
+
+```
+GET /export/by-token?limit=5
+GET /export/by-token?limit=5&label=bot
+```
+
+| Parameter | Default | Description |
+|-----------|---------|-------------|
+| `limit=` | 5 | Number of results (max 100) |
+| `label=` | — | Filter by confidence label (`bot`, `suspicious`, `likely-human`, `human`) |
+| `date_from=` | — | Start date filter |
+| `date_to=` | — | End date filter |
+
+```json
+[
+  { "token": "root", "hits": 138 },
+  { "token": ".env", "hits": 32 }
+]
+```
+
+---
+
+## /export/by-signal
+
+Returns top confidence reason signals, exploded from the comma-separated `confidence_reason` field. Excludes `country_penalty` and `ip_override` meta-reasons.
+
+```
+GET /export/by-signal?limit=8
+```
+
+| Parameter | Default | Description |
+|-----------|---------|-------------|
+| `limit=` | 8 | Number of results (max 100) |
+| `date_from=` | — | Start date filter |
+| `date_to=` | — | End date filter |
+
+```json
+[
+  { "signal": "get_request", "hits": 4510 },
+  { "signal": "no_referer", "hits": 4383 },
+  { "signal": "sec_fetch_missing", "hits": 4345 }
+]
+```
+
+---
+
+## /export/behavioral-signals
+
+Returns only behavioral signal hits: `burst_activity`, `rapid_repeat`, `fast_repeat`, and `multi_token_scan`. Server-side filtered — no transformation needed.
+
+```
+GET /export/behavioral-signals
+```
+
+```json
+[
+  { "signal": "multi_token_scan", "hits": 2735 },
+  { "signal": "burst_activity", "hits": 2596 },
+  { "signal": "rapid_repeat", "hits": 2411 },
+  { "signal": "fast_repeat", "hits": 539 }
+]
+```
+
+---
+
+## /export/over-time
+
+Returns events bucketed by confidence label over time. The `from` and `to` parameters are Unix timestamps in milliseconds.
+
+```
+GET /export/over-time?from=1713052800000&to=1713139200000
+```
+
+| Parameter | Default | Description |
+|-----------|---------|-------------|
+| `from=` | now − 7 days | Start of range in Unix ms |
+| `to=` | now | End of range in Unix ms |
+
+Bucket size adapts automatically to the span:
+
+| Span | Bucket size |
+|------|-------------|
+| Under 6 hours | 15 minutes |
+| 6–48 hours | 1 hour |
+| 2–14 days | 6 hours |
+| Over 14 days | 1 day |
+
+```json
+[
+  { "bucket": "2026-04-14 10:00", "label": "bot", "hits": 42 },
+  { "bucket": "2026-04-14 10:00", "label": "suspicious", "hits": 3 },
+  { "bucket": "2026-04-14 11:00", "label": "bot", "hits": 38 }
 ]
 ```
 
@@ -155,22 +296,15 @@ GET /export/by-country?limit=10
 
 ## /feed/ips.txt
 
-Returns a deduplicated plaintext list of IPs classified at or above the configured confidence threshold, one per line. Requires admin Basic Auth credentials.
-
-### Example
+Returns a deduplicated list of IPs at or above the configured confidence threshold. Requires admin Basic Auth credentials.
 
 ```
 GET /feed/ips.txt
 ```
 
-### Behavior
+Respects per-token and per-ASN feed exclusion flags. IPs with an active `allow` override are excluded. IPs with an active `block` override are always included regardless of score.
 
-- Filtered by confidence threshold and time window configured in Settings
-- Respects per-token and per-ASN feed exclusion flags
-- IPs with an active `allow` override are excluded
-- IPs with an active `block` override are always included regardless of score
-
-### Additional Feed Formats
+### All Feed Formats
 
 | Endpoint | Format |
 |----------|--------|
@@ -178,10 +312,10 @@ GET /feed/ips.txt
 | `/feed/ips.nginx` | Nginx `deny` directives |
 | `/feed/ips.iptables` | iptables-restore format |
 | `/feed/ips.cidr` | CIDR notation (`/32`) |
-| `/feed/ipv6.txt` | IPv6, plain text |
-| `/feed/ipv6.nginx` | IPv6, Nginx deny |
-| `/feed/ipv6.iptables` | IPv6, iptables-restore |
-| `/feed/ipv6.cidr` | IPv6, CIDR (`/128`) |
+| `/feed/ipv6.txt` | IPv6 plain text |
+| `/feed/ipv6.nginx` | IPv6 Nginx deny |
+| `/feed/ipv6.iptables` | IPv6 iptables-restore |
+| `/feed/ipv6.cidr` | IPv6 CIDR (`/128`) |
 
 See [Threat Feed Integration](https://github.com/veddegre/signaltrace/wiki/Threat-Feed-Integration) for consumption examples.
 
@@ -190,5 +324,5 @@ See [Threat Feed Integration](https://github.com/veddegre/signaltrace/wiki/Threa
 ## Notes
 
 - All endpoints are stateless and safe to poll on a schedule
-- The aggregation endpoints (`/export/stats`, `/export/by-ip`, `/export/by-country`) are significantly faster than the full export for dashboarding use cases
-- Nginx deployments must pass the `Authorization` header through to PHP — see [Grafana Integration](https://github.com/veddegre/signaltrace/wiki/Grafana-Integration) for the required directive
+- The aggregation endpoints are significantly faster than `/export/json` for dashboarding
+- All aggregation endpoints share the same filter logic as `/export/json` — date filters bypass the configured confidence threshold
