@@ -104,13 +104,15 @@ After saving the application, find it in **Access controls → Applications** an
 
 You need two values:
 
-**Application Audience (AUD) tag** — shown on the application overview page under the application name. It is a long hex string that looks like:
+**Application Audience (AUD) tag** — navigate to **Additional settings** within the application, then look for the **Token** section. The AUD value is a long hex string that looks like:
 
 ```
-a1b2c3d4e5f6...
+470bb09748376e045b2dcb26c33d96e1a9184abed5fb8359d813e5b04c85316f
 ```
 
-**Team domain** — shown in the Zero Trust dashboard URL or under **Settings → Custom Pages**. It looks like:
+Note: the **Application ID** shown on the main application details page is a UUID-formatted value (`xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`) and is **not** the correct value to use. You must use the hex string from **Additional settings → Token**.
+
+**Team domain** — found under **Settings** in the Zero Trust dashboard, on the **Teams** tab. It looks like:
 
 ```
 yourteam.cloudflareaccess.com
