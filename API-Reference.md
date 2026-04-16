@@ -1,5 +1,3 @@
-# API Reference
-
 SignalTrace exposes endpoints for automation, SIEM integration, and dashboarding.
 
 ---
