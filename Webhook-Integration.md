@@ -11,7 +11,7 @@ Fires when an unknown-path hit meets the configured classification threshold. Us
 In Settings, configure:
 
 - **Threat Webhook URL** — the endpoint to POST to
-- **Threat Webhook Threshold** — minimum classification to trigger: `bot only` (default), `suspicious and above`, `likely-human and above`, or `all hits`
+- **Threat Webhook Threshold** — minimum classification to trigger: `bot only` (default), `suspicious and above`, `uncertain and above`, or `all hits`
 - **Threat Webhook Payload Template** — optional JSON template. Leave blank for auto-detection.
 
 ### Behavior
@@ -82,7 +82,7 @@ On each token, enable the **Send token webhook on hit** checkbox. The token webh
 ### Behavior
 
 - Only fires for known tokens (those in the Tokens tab with the opt-in checkbox enabled).
-- Fires on all classifications — bot, suspicious, likely-human, and human.
+- Fires on all classifications — bot, suspicious, uncertain, and human.
 - Deduplicates per visitor hash per token per 5 minutes. A visitor who clicks the same token multiple times within 5 minutes generates only one alert. The app stores the full click history — the deduplication is only for webhook noise reduction.
 - Fires instead of the threat webhook when a known token is hit. The two webhooks do not both fire for the same request.
 
@@ -142,7 +142,7 @@ Templates use `{{placeholder}}` syntax:
 |-------------|-------------|
 | `{{ip}}` | Source IP address |
 | `{{token}}` | Request path / token |
-| `{{label}}` | Confidence label (`bot`, `suspicious`, `likely-human`, `human`) |
+| `{{label}}` | Confidence label (`bot`, `suspicious`, `uncertain`, `human`) |
 | `{{score}}` | Numeric confidence score (0–100) |
 | `{{org}}` | ASN organisation name |
 | `{{asn}}` | ASN number |
@@ -177,3 +177,15 @@ Templates are validated on save by substituting dummy values and checking that t
 Both webhook URLs are validated against an http/https allowlist. Requests to private IP ranges, loopback addresses, and cloud metadata endpoints are blocked to prevent SSRF. The validation occurs at fire time, not just at save time.
 
 User-agent strings are sanitised before inclusion in payloads — control characters are stripped and the string is truncated to 300 characters to prevent payload corruption or injection in Slack message renderers.
+
+---
+
+## Email Alerting as an Alternative
+
+Webhooks require a publicly reachable HTTP endpoint. For simpler setups or environments where an endpoint isn't available, email alerting is a direct alternative. Both can be enabled simultaneously — a canary token can fire both a webhook and an email on the same hit.
+
+See the [Email Alerting wiki page](https://github.com/veddegre/signaltrace/wiki/Email-Alerting) for setup instructions.
+
+## Demo Mode
+
+Webhooks are completely blocked in demo mode at the function level. `maybeFireAlert()` and `maybeFireTokenAlert()` return immediately when `DEMO_MODE` is true, regardless of what webhook URLs or thresholds are configured. The webhook URL fields are also locked in the Settings UI in demo mode.
