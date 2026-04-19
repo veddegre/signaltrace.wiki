@@ -21,15 +21,31 @@ This gives you threat intelligence that goes beyond what a single-domain honeypo
 
 ---
 
+## Enabling Wildcard Mode in SignalTrace
+
+Once your wildcard DNS and vhosts are in place, enable **Wildcard DNS mode** in Settings. This unlocks subdomain-specific visibility features across the dashboard:
+
+**Subdomain column** — the activity table gains a Subdomain column showing the prefix extracted from the Host header relative to your base URL (e.g. `vpn`, `login`, `mail`). Clicking a subdomain filters the dashboard to all hits from that host. Hidden on mobile.
+
+**Host filter** — the filter bar gains a host input field so you can search by subdomain or full host value directly.
+
+**Subdomain Activity panel** — a summary panel appears above the activity feed showing hit counts, bot hits, and first/last seen per subdomain. Supports the same hide/show toggle and date range filtering as the Behavioral Flags panel. Hidden when an IP filter is active (the IP summary takes priority).
+
+**Behavioral Flags settings** — three settings control the behavioral panel: window in hours (default 24), max rows (default 25), and whether the panel starts collapsed. These work independently of wildcard mode but are most useful when subdomain traffic volume increases panel noise.
+
+---
+
 ## How It Appears in SignalTrace
 
-When a request comes in via a wildcard subdomain, the activity feed shows it like any other hit. The subdomain is visible in two places:
+When a request comes in via a wildcard subdomain, the activity feed shows it like any other hit. With Wildcard mode enabled the subdomain is visible in three places:
 
-**In the activity table** — the Token / Path column shows the path that was requested (e.g. `/admin`, `/.env`, `/login`). The IP column links to a filtered view of all hits from that IP.
+**Subdomain column** — shows the prefix (e.g. `vpn`) extracted from the Host header. Clicking links to a host-filtered view.
 
-**In the request details panel** — expanding a row shows the full `Host` header under Request → Host, which contains the complete subdomain that was targeted (e.g. `vpn.yourdomain.example`). This is how you distinguish between a hit on `vpn.yourdomain.example/admin` and `login.yourdomain.example/admin` even though both log the same token.
+**In the activity table** — the Token / Path column shows the path that was requested (e.g. `/admin`, `/.env`, `/login`).
 
-You can use the token filter in the dashboard to search by path, or use the IP filter to see everything a single scanner hit across all subdomains.
+**In the request details panel** — expanding a row shows the full `Host` header under Request → Host (e.g. `vpn.yourdomain.example`). This is how you distinguish between a hit on `vpn.yourdomain.example/admin` and `login.yourdomain.example/admin` when both log the same token.
+
+**Subdomain Activity panel** — shows aggregate counts per subdomain so you can see at a glance which fake services are attracting the most attention.
 
 ---
 
