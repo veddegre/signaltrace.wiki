@@ -40,13 +40,20 @@ When `DEMO_MODE` is true, the following settings are locked in the UI and protec
 - Default Redirect URL
 - Threat Webhook URL and Template
 - Token Webhook URL and Template
+- Email alerting enabled (hardcoded to off)
+- Email recipient, threshold, and dedup window
 - Redirect Rate Limit count and window
 
 **Locked actions:**
 - Data Retention settings
 - Manual Cleanup
 
-These restrictions exist to prevent visitors from redirecting the honeypot at third-party targets, exfiltrating data via webhooks, or wiping the database. All other settings — display preferences, export thresholds, scoring rules, country rules, IP overrides, skip patterns, and ASN rules — remain fully functional so visitors can explore how the tool works.
+**Blocked at the function level (not just the UI):**
+- All four alert functions — `maybeFireAlert()`, `maybeFireTokenAlert()`, `maybeFireEmailAlert()`, and `maybeFireTokenEmailAlert()` — return immediately when `DEMO_MODE` is true. No outbound webhooks or emails can be sent from a demo instance regardless of what is configured in the database or what POST requests are submitted.
+
+These restrictions exist to prevent visitors from redirecting the honeypot at third-party targets, exfiltrating data via webhooks, sending email through the SMTP configuration, or wiping the database. All other settings — display preferences, export thresholds, scoring rules, country rules, IP overrides, skip patterns, and ASN rules — remain fully functional so visitors can explore how the tool works.
+
+Note: SMTP credentials are stored in `config.local.php` as constants, not in the database. The demo instance should not have any `EMAIL_SMTP_*` constants defined — there is nothing to lock down on the SMTP side since the credentials simply don't exist.
 
 ---
 
