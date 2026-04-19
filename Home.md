@@ -12,7 +12,7 @@ If you're installing for the first time, start with the [README](https://github.
 Step-by-step flow of how requests are processed, scored, and classified. Explains how signals are applied and how final scores are derived.
 
 **[Token Strategy](https://github.com/veddegre/signaltrace/wiki/Token-Strategy)**
-How to design and use tokens effectively for phishing simulations, honeypots, and tracking workflows. Covers naming conventions, feed inclusion, and common mistakes.
+How to design and use tokens effectively for phishing simulations, honeypots, and tracking workflows. Covers naming conventions, feed inclusion, force-include canary tokens, and common mistakes.
 
 ---
 
@@ -25,7 +25,7 @@ A complete reference for every detection signal, its point value, and what trigg
 How to permanently block or allow specific IPs bypassing scoring entirely, and how to apply score penalties by country code. Covers when to use each, how they interact with the threat feed, and how overrides take priority over all other signals.
 
 **[API Reference](https://github.com/veddegre/signaltrace/wiki/API-Reference)**
-Endpoints for automation and integration, including `/export/json`, `/export/csv`, `/export/stats`, `/export/by-ip`, `/export/by-country`, and the threat feed endpoints. Covers authentication, parameters, and usage patterns.
+Endpoints for automation and integration, including `/export/json`, `/export/csv`, `/export/stats`, `/export/by-ip`, `/export/by-country`, and all threat feed endpoints. Covers authentication, parameters, and usage patterns.
 
 ---
 
@@ -38,10 +38,10 @@ Server block configuration, PHP-FPM setup, and HTTPS with Let's Encrypt for runn
 How to configure `TRUSTED_PROXY_IP` so client IPs are recorded correctly when running behind nginx, a load balancer, or Cloudflare. Covers what breaks without this setting and a specific guide for Cloudflare's `CF-Connecting-IP` header.
 
 **[Demo Mode](https://github.com/veddegre/signaltrace/wiki/Demo-Mode)**
-Running a public demo instance with automatic hourly resets, a countdown banner, and locked settings so visitors can explore without breaking anything.
+Running a public demo instance with automatic hourly resets, a countdown banner, and locked settings so visitors can explore without breaking anything. Covers outbound alert blocking, SMTP credential handling, and the reset script pattern.
 
 **[Wildcard DNS Honeypot](https://github.com/veddegre/signaltrace/wiki/Wildcard-DNS-Honeypot)**
-Using a Cloudflare wildcard DNS record to capture traffic to any subdomain of your domain. Covers why subdomain honeypots are valuable, how hits appear in SignalTrace, wildcard TLS certificate setup, and Apache vhost configuration.
+Using a Cloudflare wildcard DNS record to capture traffic to any subdomain of your domain. Covers why subdomain honeypots are valuable, enabling Wildcard DNS mode in SignalTrace for the subdomain activity panel and host filter, wildcard TLS certificate setup, and Apache vhost configuration.
 
 ---
 
@@ -61,10 +61,16 @@ Setting up the Infinity datasource, importing the pre-built dashboard, and confi
 Setting up a scripted input or HTTP Event Collector push, recommended props.conf and inputs.conf configuration, useful searches, and how to use the threat feed as a Splunk lookup table.
 
 **[Threat Feed Integration](https://github.com/veddegre/signaltrace/wiki/Threat-Feed-Integration)**
-Consuming the eight feed endpoints (IPv4 and IPv6 in plain text, Nginx deny, iptables-restore, and CIDR formats) from fail2ban, iptables via cron, pfSense URL table aliases, and a generic file-based approach for any tool that accepts an IP list.
+Consuming all ten feed endpoints (IPv4 and IPv6 in plain text, Nginx deny, iptables, CIDR, MISP, and STIX 2.1 formats) from firewalls, SIEMs, and threat intelligence platforms. Covers authentication, filtering, per-token force-include and exclude flags, and the confidence cap applied to intel formats.
+
+**[Threat Intel Export](https://github.com/veddegre/signaltrace/wiki/Threat-Intel-Export)**
+Detailed guide for the MISP event and STIX 2.1 bundle export formats. Covers field mappings, confidence values, UUID generation, the bot/suspicious-only cap, and import examples for MISP and OpenCTI.
 
 **[Webhook Integration](https://github.com/veddegre/signaltrace/wiki/Webhook-Integration)**
 Sending event notifications to external systems such as Slack, Discord, Teams, PagerDuty, or custom endpoints. Includes payload template syntax, placeholder reference, deduplication behavior, and integration examples.
+
+**[Email Alerting](https://github.com/veddegre/signaltrace/wiki/Email-Alerting)**
+Sending plain text email alerts via SMTP when threats are detected or canary tokens are hit. Covers SMTP credential setup in `config.local.php`, per-token opt-in, threshold and deduplication configuration, and security considerations.
 
 ---
 
