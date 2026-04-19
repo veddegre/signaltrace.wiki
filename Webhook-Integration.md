@@ -1,191 +1,158 @@
-SignalTrace supports two independent webhooks serving different use cases. Both use the same `{{placeholder}}` template syntax and auto-detect Slack and Discord format when no template is set.
+SignalTrace can send real-time event notifications to external systems via webhooks. Two webhook types are supported: a threat webhook that fires when unknown-path hits meet a configured classification threshold, and a token webhook that fires when a known tracked token is hit.
 
 ---
 
-## Threat Webhook
+## Webhook Types
 
-Fires when an unknown-path hit meets the configured classification threshold. Use this for real-time bot and threat alerting.
+### Threat Webhook
 
-### Configuration
+Fires when an unknown-path hit meets or exceeds the configured classification threshold. Does not fire for known token hits — those use the token webhook.
 
-In Settings, configure:
+Deduplicates per IP per 5 minutes. If the same IP triggers multiple alerts within the window, only the first is sent.
 
-- **Threat Webhook URL** — the endpoint to POST to
-- **Threat Webhook Threshold** — minimum classification to trigger: `bot only` (default), `suspicious and above`, `uncertain and above`, or `all hits`
-- **Threat Webhook Payload Template** — optional JSON template. Leave blank for auto-detection.
+Configure in **Settings > Threat Webhook URL**.
 
-### Behavior
+### Token Webhook
 
-- Only fires for unknown-path hits. Known token hits are handled by the token webhook instead.
-- Deduplicates per IP per 5 minutes — a single IP will not trigger more than one alert in any 5-minute window regardless of how many hits it generates.
-- The threshold applies to all deduplication logic — if you set the threshold to `suspicious and above`, the dedup window tracks suspicious and above hits, not just bot.
+Fires when any known tracked token is hit, regardless of classification. Per-token opt-in — enable the **Token webhook** checkbox on a per-token basis in the Tokens tab.
 
-### Default Payloads
+Deduplicates per visitor per token per 5 minutes.
 
-When no template is set, the URL is inspected to auto-detect the format.
-
-**Slack / Discord** (URLs containing `hooks.slack.com` or `discord.com/api/webhooks`):
-
-```json
-{
-  "text": "🚨 *SignalTrace Alert*",
-  "attachments": [{
-    "color": "#e53e3e",
-    "fields": [
-      { "title": "IP",       "value": "1.2.3.4",     "short": true },
-      { "title": "Token",    "value": "/payroll",     "short": true },
-      { "title": "Label",    "value": "bot",          "short": true },
-      { "title": "Score",    "value": "0",            "short": true },
-      { "title": "Triggers", "value": "bot_classification", "short": false },
-      { "title": "Org/ASN",  "value": "Example ISP (AS64500)", "short": true },
-      { "title": "Country",  "value": "US",           "short": true },
-      { "title": "UA",       "value": "curl/7.81",    "short": false },
-      { "title": "Time",     "value": "2026-04-15 12:00:00 UTC", "short": true }
-    ]
-  }]
-}
-```
-
-**Generic JSON** (all other URLs):
-
-```json
-{
-  "event":    "signaltrace_alert",
-  "ip":       "1.2.3.4",
-  "token":    "/payroll",
-  "label":    "bot",
-  "score":    0,
-  "triggers": ["bot_classification"],
-  "org":      "Example ISP",
-  "asn":      "64500",
-  "country":  "US",
-  "ua":       "curl/7.81",
-  "time":     "2026-04-15 12:00:00 UTC"
-}
-```
+Configure in **Settings > Token Webhook URL**.
 
 ---
 
-## Token Webhook
+## Platform Presets
 
-Fires when a known tracked token is hit, regardless of classification. Use this for phishing simulations and campaign tracking where any interaction — including from a human — is significant.
+Both webhook fields include a platform preset dropdown that populates the payload template textarea with a correctly formatted template for the selected platform. Available presets:
 
-### Configuration
+- **Slack** — uses the Slack attachment format with color-coded fields
+- **Discord** — uses the same attachment format as Slack (Discord accepts the Slack webhook format)
+- **Microsoft Teams** — uses the Adaptive Card format required by the Teams webhook API
+- **PagerDuty** — uses the PagerDuty Events API v2 format with a `routing_key` placeholder you must replace with your integration key
+- **Custom (generic JSON)** — flat JSON object with all available placeholders as a starting point
 
-In Settings, configure:
-
-- **Token Webhook URL** — the endpoint to POST to
-- **Token Webhook Payload Template** — optional JSON template. Leave blank for auto-detection.
-
-On each token, enable the **Send token webhook on hit** checkbox. The token webhook only fires for tokens where this is explicitly enabled, regardless of the global URL being set.
-
-### Behavior
-
-- Only fires for known tokens (those in the Tokens tab with the opt-in checkbox enabled).
-- Fires on all classifications — bot, suspicious, uncertain, and human.
-- Deduplicates per visitor hash per token per 5 minutes. A visitor who clicks the same token multiple times within 5 minutes generates only one alert. The app stores the full click history — the deduplication is only for webhook noise reduction.
-- Fires instead of the threat webhook when a known token is hit. The two webhooks do not both fire for the same request.
-
-### Default Payloads
-
-Same auto-detection logic as the threat webhook.
-
-**Slack / Discord:**
-
-```json
-{
-  "text": "🔔 *SignalTrace Token Hit*",
-  "attachments": [{
-    "color": "#4f78f1",
-    "fields": [
-      { "title": "IP",      "value": "203.0.113.10", "short": true },
-      { "title": "Token",   "value": "/payroll",     "short": true },
-      { "title": "Label",   "value": "human",        "short": true },
-      { "title": "Score",   "value": "88",           "short": true },
-      { "title": "Org/ASN", "value": "Example ISP (AS64500)", "short": true },
-      { "title": "Country", "value": "US",           "short": true },
-      { "title": "Signals", "value": "get_request, browser_ua, sec_fetch_navigate", "short": false },
-      { "title": "UA",      "value": "Mozilla/5.0 (Windows NT 10.0...)", "short": false },
-      { "title": "Time",    "value": "2026-04-15 12:00:00 UTC", "short": true }
-    ]
-  }]
-}
-```
-
-**Generic JSON:**
-
-```json
-{
-  "event":    "signaltrace_token_hit",
-  "ip":       "203.0.113.10",
-  "token":    "/payroll",
-  "label":    "human",
-  "score":    88,
-  "triggers": "get_request, browser_ua, sec_fetch_navigate",
-  "org":      "Example ISP",
-  "asn":      "64500",
-  "country":  "US",
-  "ua":       "Mozilla/5.0 (Windows NT 10.0...)",
-  "time":     "2026-04-15 12:00:00 UTC"
-}
-```
+Selecting a preset overwrites the template textarea. Save settings to apply.
 
 ---
 
-## Custom Templates
+## Testing Webhooks
 
-Both webhooks support custom JSON payload templates. When a template is set it overrides auto-detection entirely.
+Both webhook URL fields include an inline **Test** button. Clicking it sends a clearly labelled dummy payload to the configured URL using RFC5737 IP `203.0.113.42`. The result is shown inline in green (success) or red (failure) with the HTTP response code.
 
-Templates use `{{placeholder}}` syntax:
+The test uses the stored template if one is set. If no template is configured it sends the auto-detected format for the URL (Slack/Discord format for hooks.slack.com and discord.com URLs, generic JSON for everything else).
+
+Testing is blocked in demo mode.
+
+---
+
+## Payload Templates
+
+Both webhooks support a custom JSON payload template. When a template is set it takes priority over auto-detection. Leave blank to use auto-detection.
+
+### Placeholders
 
 | Placeholder | Description |
-|-------------|-------------|
+|---|---|
 | `{{ip}}` | Source IP address |
-| `{{token}}` | Request path / token |
-| `{{label}}` | Confidence label (`bot`, `suspicious`, `uncertain`, `human`) |
+| `{{token}}` | Request token or path |
+| `{{label}}` | Confidence label (bot, suspicious, uncertain, human) |
 | `{{score}}` | Numeric confidence score (0–100) |
 | `{{org}}` | ASN organisation name |
 | `{{asn}}` | ASN number |
 | `{{country}}` | 2-letter ISO country code |
-| `{{ua}}` | User-agent string (control characters stripped, truncated to 300 chars) |
-| `{{time}}` | Timestamp in `Y-m-d H:i:s T` format |
+| `{{ua}}` | User-Agent string (truncated to 300 characters, control characters stripped) |
+| `{{time}}` | Timestamp of the hit |
 | `{{triggers}}` | Comma-separated confidence reason signals |
 
-Example template for a custom JSON endpoint:
+### Template Validation
+
+Templates are validated on save by substituting dummy values and checking that the result is valid JSON. Saving is blocked if the template produces invalid JSON.
+
+### Example — Generic JSON
 
 ```json
 {
-  "source": "signaltrace",
-  "type": "token_hit",
+  "event": "signaltrace_alert",
   "ip": "{{ip}}",
-  "path": "{{token}}",
-  "classification": "{{label}}",
+  "label": "{{label}}",
   "score": {{score}},
+  "org": "{{org}}",
   "country": "{{country}}",
-  "timestamp": "{{time}}"
+  "triggers": "{{triggers}}",
+  "time": "{{time}}"
 }
 ```
 
-Note that `{{score}}` does not need quotes — it is substituted as a bare number. All other placeholders are strings and should be quoted in the template.
+### Example — Microsoft Teams Adaptive Card
 
-Templates are validated on save by substituting dummy values and checking that the result parses as valid JSON. An invalid template is rejected with an error before saving.
+```json
+{
+  "type": "message",
+  "attachments": [{
+    "contentType": "application/vnd.microsoft.card.adaptive",
+    "content": {
+      "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+      "type": "AdaptiveCard",
+      "version": "1.4",
+      "body": [
+        {"type": "TextBlock", "size": "Medium", "weight": "Bolder", "text": "🚨 SignalTrace Threat Alert"},
+        {"type": "FactSet", "facts": [
+          {"title": "IP", "value": "{{ip}}"},
+          {"title": "Label", "value": "{{label}}"},
+          {"title": "Score", "value": "{{score}}"},
+          {"title": "Org", "value": "{{org}}"},
+          {"title": "Country", "value": "{{country}}"},
+          {"title": "Signals", "value": "{{triggers}}"}
+        ]}
+      ]
+    }
+  }]
+}
+```
+
+### Example — PagerDuty Events API v2
+
+```json
+{
+  "routing_key": "YOUR_PAGERDUTY_INTEGRATION_KEY",
+  "event_action": "trigger",
+  "payload": {
+    "summary": "SignalTrace Threat Alert — {{label}} from {{ip}}",
+    "severity": "error",
+    "source": "{{ip}}",
+    "timestamp": "{{time}}",
+    "custom_details": {
+      "score": "{{score}}",
+      "org": "{{org}}",
+      "country": "{{country}}",
+      "triggers": "{{triggers}}"
+    }
+  }
+}
+```
+
+Replace `YOUR_PAGERDUTY_INTEGRATION_KEY` with the integration key from your PagerDuty Events API v2 integration.
+
+---
+
+## Threat Webhook Threshold
+
+The **Threat Webhook Threshold** setting controls which classifications trigger the threat webhook:
+
+| Setting | Fires for |
+|---|---|
+| bot only | bot |
+| suspicious and above | bot, suspicious |
+| uncertain and above | bot, suspicious, uncertain |
+| all hits | bot, suspicious, uncertain, human |
+
+This threshold does not apply to the token webhook, which always fires regardless of classification when a known token is hit.
 
 ---
 
 ## Security
 
-Both webhook URLs are validated against an http/https allowlist. Requests to private IP ranges, loopback addresses, and cloud metadata endpoints are blocked to prevent SSRF. The validation occurs at fire time, not just at save time.
+Webhook URLs are validated against an http/https allowlist. Private and loopback IP ranges are blocked to prevent SSRF — the webhook cannot be pointed at internal infrastructure, cloud metadata endpoints, or localhost.
 
-User-agent strings are sanitised before inclusion in payloads — control characters are stripped and the string is truncated to 300 characters to prevent payload corruption or injection in Slack message renderers.
-
----
-
-## Email Alerting as an Alternative
-
-Webhooks require a publicly reachable HTTP endpoint. For simpler setups or environments where an endpoint isn't available, email alerting is a direct alternative. Both can be enabled simultaneously — a canary token can fire both a webhook and an email on the same hit.
-
-See the [Email Alerting wiki page](https://github.com/veddegre/signaltrace/wiki/Email-Alerting) for setup instructions.
-
-## Demo Mode
-
-Webhooks are completely blocked in demo mode at the function level. `maybeFireAlert()` and `maybeFireTokenAlert()` return immediately when `DEMO_MODE` is true, regardless of what webhook URLs or thresholds are configured. The webhook URL fields are also locked in the Settings UI in demo mode.
+CSRF protection applies to the settings form. Webhook URLs and templates are stored in the settings database table.
