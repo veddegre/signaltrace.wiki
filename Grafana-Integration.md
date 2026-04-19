@@ -1,224 +1,154 @@
-SignalTrace includes a pre-built Grafana dashboard that visualises honeypot activity using the [Infinity datasource](https://grafana.com/grafana/plugins/yesoreyeram-infinity-datasource/). All aggregation is handled server-side — the dashboard requires no Grafana transformations.
+SignalTrace includes a pre-built Grafana dashboard using the [Infinity datasource](https://grafana.com/grafana/plugins/yesoreyeram-infinity-datasource/). The dashboard connects directly to SignalTrace's aggregation export endpoints using Bearer token authentication.
 
 ---
 
-## Prerequisites
+## Requirements
 
-- A Grafana instance (Grafana Cloud free tier works)
-- The [Infinity datasource plugin](https://grafana.com/grafana/plugins/yesoreyeram-infinity-datasource/) installed
-- An export API token configured in `config.local.php`:
-
-```php
-define('EXPORT_API_TOKEN', 'your-generated-token');
-```
-
-Generate a token with:
-
-```bash
-openssl rand -hex 32
-```
+- Grafana with the **Infinity datasource** plugin installed
+- SignalTrace with `EXPORT_API_TOKEN` configured in `config.local.php`
+- The SignalTrace base URL reachable from the Grafana server
 
 ---
 
-## Step 1 — Configure the Infinity Datasource
+## Setup
 
-In Grafana, go to **Connections → Data Sources → Add new data source** and search for **Infinity**.
+### 1. Install the Infinity datasource
 
-Name it **SignalTrace Infinity** (the dashboard variable defaults to this name).
+In Grafana, go to **Connections > Add new connection**, search for **Infinity**, and install it. Create a new datasource instance named `SignalTrace Infinity`.
 
-Under **Authentication**:
-- Set **Auth type** to **Bearer Token**
-- Paste your export API token
+In the datasource settings, add an **Authentication** header:
 
-Under **Allowed Hosts**, add your SignalTrace domain:
 ```
-https://your-signaltrace-domain.example
+Header: Authorization
+Value: Bearer YOUR_EXPORT_API_TOKEN
 ```
 
-Save and test the datasource.
+Replace `YOUR_EXPORT_API_TOKEN` with the value of `EXPORT_API_TOKEN` from your `config.local.php`.
+
+### 2. Import the dashboard
+
+In Grafana, go to **Dashboards > Import** and upload `grafana/signaltrace_overview_infinity.json` from the repository.
+
+Set the **Infinity Datasource** variable to your `SignalTrace Infinity` datasource instance.
+
+Set the **SignalTrace Base URL** variable to your SignalTrace base URL (e.g. `https://your-signaltrace-domain.example`).
+
+### 3. Nginx header passthrough (if applicable)
+
+If SignalTrace is behind an Nginx reverse proxy, ensure the `Authorization` header is passed through. Add to your Nginx location block:
+
+```nginx
+proxy_pass_header Authorization;
+```
+
+Without this, the Bearer token will be stripped before reaching PHP and all export endpoints will return 401.
 
 ---
 
-## Step 2 — Import the Dashboard
+## Export Endpoints
 
-The dashboard JSON is included in the repository at `grafana/signaltrace-dashboard.json`.
+All endpoints require Bearer token authentication via `Authorization: Bearer YOUR_TOKEN` header or `?api_key=YOUR_TOKEN` query parameter.
 
-In Grafana, go to **Dashboards → Import**, upload the JSON file, and fill in the two prompted variables:
+All endpoints accept optional `?from=` and `?to=` parameters as Unix millisecond timestamps for time range filtering.
 
-| Variable | Description |
-|----------|-------------|
-| **Infinity Datasource** | Select your `SignalTrace Infinity` datasource |
-| **SignalTrace Base URL** | Your full domain, e.g. `https://your-signaltrace-domain.example` |
+### Summary Statistics
 
-There is no token variable — authentication is handled entirely by the datasource configuration.
+**`GET /export/stats`**
+Top-level summary statistics for the selected time range.
+
+| Field | Description |
+|---|---|
+| `total` / `total_events` | Total event count |
+| `unique_ips` | Distinct source IPs |
+| `unique_tokens` | Distinct tokens or paths |
+| `bot_events` / `bot_count` | Bot-classified hits |
+| `suspicious_events` / `suspicious_count` | Suspicious-classified hits |
+| `uncertain_events` / `uncertain_count` | Uncertain-classified hits |
+| `human_events` / `human_count` | Human-classified hits |
+| `avg_score` / `avg_confidence_score` | Average confidence score |
+| `bot_pct` | Bot hits as a percentage of total |
+| `min_score` | Lowest confidence score |
+| `max_score` | Highest confidence score |
+
+Note: dual field names (e.g. `total` and `total_events`) are both present for compatibility with different dashboard configurations.
+
+**`GET /export/stats/extended`**
+Extends `/export/stats` with `top_countries` and `top_orgs` arrays (top 5 each).
+
+### Aggregations
+
+**`GET /export/by-ip`**
+Top IPs by hit count. Optional `?limit=` (default 20, max 100).
+
+Fields: `ip`, `org`, `country`, `hits`, `bot_hits`, `suspicious_hits`, `min_score`, `last_seen`
+
+**`GET /export/by-country`**
+Hit counts by country code. Optional `?limit=`.
+
+Fields: `country`, `hits`, `unique_ips`, `bot_hits`, `suspicious_hits`, `avg_score`
+
+**`GET /export/by-token`**
+Hit counts by token or path. Optional `?limit=` and `?label=` to filter by classification.
+
+Fields: `token`, `hits`, `unique_ips`, `bot_hits`, `suspicious_hits`, `avg_score`, `last_seen`
+
+**`GET /export/by-org`**
+Hit counts by ASN organisation. Optional `?limit=`.
+
+Fields: `org`, `asn`, `hits`, `unique_ips`, `bot_hits`, `avg_score`
+
+**`GET /export/by-signal`**
+Individual confidence_reason signal hit counts, aggregated across all events. Optional `?limit=`.
+
+Fields: `signal`, `hits`
+
+**`GET /export/behavioral`**
+IPs that triggered behavioral signals (burst_activity, rapid_repeat, fast_repeat, multi_token_scan).
+
+Fields: `ip`, `org`, `country`, `hits`, `min_score`, `last_seen`, `confidence_reason`
+
+**`GET /export/over-time`**
+Hourly event counts in wide format for time series panels.
+
+Fields: `bucket` (ISO timestamp), `bot`, `suspicious`, `uncertain`, `human`
 
 ---
 
 ## Dashboard Panels
 
-The dashboard contains 16 panels across five rows.
+The pre-built dashboard includes 16 panels:
 
 | Panel | Type | Endpoint |
-|-------|------|----------|
-| Total Events | Stat | `/export/stats/extended` → `total` |
-| Bot Events | Stat | `/export/stats/extended` → `bot_count` |
-| Bot % | Stat | `/export/stats/extended` → `bot_pct` |
-| Unique IPs | Stat | `/export/stats/extended` → `unique_ips` |
-| Unique Tokens | Stat | `/export/stats/extended` → `unique_tokens` |
-| Avg Confidence Score | Stat | `/export/stats/extended` → `avg_confidence_score` |
-| Events Over Time | Timeseries | `/export/over-time` |
-| Confidence Label Distribution | Donut | `/export/stats/extended` → label counts |
-| Top Source IPs | Bar gauge | `/export/by-ip?limit=5` |
-| Traffic by Country | Bar gauge | `/export/by-country?limit=5` |
-| Top ASN Organizations | Table | `/export/by-org?limit=5` |
-| Top Tokens / Paths | Bar gauge | `/export/by-token?limit=5` |
-| Top Bot-Classified Tokens | Bar gauge | `/export/by-token?limit=5&label=bot` |
-| Top Detection Signals | Bar gauge | `/export/by-signal?limit=8` |
-| Behavioral Signal Hits | Bar gauge | `/export/behavioral-signals` |
+|---|---|---|
+| Total Events | Stat | `/export/stats/extended` |
+| Bot Events | Stat | `/export/stats/extended` |
+| Bot % | Stat | `/export/stats/extended` |
+| Unique IPs | Stat | `/export/stats/extended` |
+| Unique Tokens | Stat | `/export/stats/extended` |
+| Avg Confidence Score | Stat | `/export/stats/extended` |
+| Events Over Time | Time series | `/export/over-time` |
+| Confidence Label Distribution | Pie chart | `/export/stats/extended` |
+| Top Source IPs | Bar gauge | `/export/by-ip` |
+| Traffic by Country | Bar gauge | `/export/by-country` |
+| Top ASN Organizations | Table | `/export/by-org` |
+| Top Tokens / Paths | Bar gauge | `/export/by-token` |
+| Top Bot-Classified Tokens | Bar gauge | `/export/by-token?label=bot` |
+| Top Detection Signals | Bar gauge | `/export/by-signal` |
+| Behavioral Signal Hits | Bar gauge | `/export/behavioral` |
 | Recent Events | Table | `/export/json` |
 
 ---
 
-## API Endpoints
+## Dashboard Variables
 
-All endpoints authenticate via `Authorization: Bearer <token>`, which the Infinity datasource sends automatically once configured.
+The dashboard uses two template variables configured at import time:
 
-### `/export/stats/extended`
+**`DS_INFINITY`** — the Infinity datasource instance. Set to your `SignalTrace Infinity` datasource.
 
-Returns summary statistics including unique token count and bot percentage. Used by all six stat panels and the confidence donut.
-
-```json
-{
-  "total": 4192,
-  "bot_count": 3988,
-  "suspicious_count": 180,
-  "likely_human_count": 12,
-  "human_count": 12,
-  "unique_ips": 781,
-  "unique_tokens": 24,
-  "avg_confidence_score": 2.2,
-  "bot_pct": 95.1
-}
-```
-
-### `/export/by-ip?limit=5`
-
-Top source IPs by hit count. Used by the Top Source IPs panel.
-
-```json
-[
-  { "ip": "185.177.72.61", "ip_org": "Bucklog SARL", "ip_country": "FR", "hits": 659 }
-]
-```
-
-### `/export/by-country?limit=5`
-
-Top countries by hit count. Used by the Traffic by Country panel.
-
-```json
-[
-  { "country": "FR", "hits": 699 },
-  { "country": "US", "hits": 671 }
-]
-```
-
-### `/export/by-org?limit=5`
-
-Top ASN organisations by hit count. Used by the Top ASN Organizations panel.
-
-```json
-[
-  { "org": "Microsoft Corporation", "asn": "8075", "hits": 244 }
-]
-```
-
-### `/export/by-token?limit=5`
-
-Top tokens by hit count. Accepts an optional `label=` filter (e.g. `label=bot`) for the bot-classified tokens panel.
-
-```json
-[
-  { "token": "root", "hits": 138 },
-  { "token": ".env", "hits": 32 }
-]
-```
-
-### `/export/by-signal?limit=8`
-
-Top confidence reason signals, exploded from the stored `confidence_reason` field. Excludes `country_penalty` and `ip_override` meta-reasons.
-
-```json
-[
-  { "signal": "get_request", "hits": 4510 },
-  { "signal": "no_referer", "hits": 4383 }
-]
-```
-
-### `/export/behavioral-signals`
-
-Returns only behavioral signal hits: `burst_activity`, `rapid_repeat`, `fast_repeat`, and `multi_token_scan`. Server-side filtered — no Grafana transformation needed.
-
-```json
-[
-  { "signal": "multi_token_scan", "hits": 2735 },
-  { "signal": "burst_activity", "hits": 2596 }
-]
-```
-
-### `/export/over-time?from=MS&to=MS`
-
-Events bucketed by confidence label over time. The `from` and `to` parameters are Unix timestamps in milliseconds — Grafana passes these automatically via `${__from}` and `${__to}`.
-
-Bucket size adapts to the time range automatically:
-
-| Span | Bucket size |
-|------|-------------|
-| Under 6 hours | 15 minutes |
-| 6–48 hours | 1 hour |
-| 2–14 days | 6 hours |
-| Over 14 days | 1 day |
-
-```json
-[
-  { "bucket": "2026-04-14 10:00", "label": "bot", "hits": 42 },
-  { "bucket": "2026-04-14 10:00", "label": "suspicious", "hits": 3 }
-]
-```
-
-### `/export/stats`
-
-The original stats endpoint — returns the same fields as `/export/stats/extended` minus `unique_tokens` and `bot_pct`. Retained for backward compatibility.
-
-### `/export/json`
-
-Full event export. Used by the Recent Events table. Supports `date_from`, `date_to`, `ip`, `path`, `visitor`, and `known` filter parameters.
+**`SIGNALTRACE_URL`** — your SignalTrace base URL without a trailing slash (e.g. `https://your-signaltrace-domain.example`). All panel URLs are built from this variable.
 
 ---
 
 ## Time Range
 
-The dashboard defaults to **Last 168 hours** (7 days). The Events Over Time panel adapts its bucket size automatically when you change the Grafana time range.
-
----
-
-## Nginx Note
-
-If SignalTrace runs behind Nginx, the `Authorization` header must be passed through to PHP. Add this to your Nginx server block:
-
-```nginx
-fastcgi_param HTTP_AUTHORIZATION $http_authorization;
-```
-
-Or if using `proxy_pass`:
-
-```nginx
-proxy_set_header Authorization $http_authorization;
-```
-
-Without this, the Bearer token will be stripped and all API requests will return 401.
-
-Apache passes the header through automatically when the following is present in `.htaccess` (already included in the default SignalTrace config):
-
-```apache
-SetEnvIf Authorization "^(.*)$" HTTP_AUTHORIZATION=$1
-```
+The dashboard defaults to the last 168 hours (7 days). Use the Grafana time picker to adjust. All panels pass `?from=${__from}&to=${__to}` to the export endpoints as Unix millisecond timestamps so the data matches the selected range.
