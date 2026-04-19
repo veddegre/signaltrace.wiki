@@ -1,211 +1,212 @@
-# API Reference
-
-SignalTrace exposes simple endpoints for automation and integration.
+SignalTrace includes a Splunk app under `splunk/signaltrace/` with a scripted input, two Dashboard Studio dashboards, and props.conf configuration. The scripted input fetches events incrementally from the SignalTrace JSON export endpoint and indexes them into Splunk.
 
 ---
 
-## Authentication
+## Requirements
 
-All endpoints require authentication. Use a Bearer token in the request header:
-
-```
-Authorization: Bearer <your-token>
-```
-
-Or as a query parameter:
-
-```
-?api_key=<your-token>
-```
-
-The query parameter approach is less preferred — the token will appear in plaintext in Nginx and Apache access logs, web server error logs, and any intermediate proxy logs. Use the Bearer header wherever possible.
-
-Configure your token in `config.local.php`:
-
-```php
-define('EXPORT_API_TOKEN', 'your-generated-token');
-```
-
-Generate one with `openssl rand -hex 32`.
-
-**Nginx note:** Nginx strips the `Authorization` header before it reaches PHP by default. Add the following to your `fastcgi_params` or server block so the token is passed through correctly:
-
-```nginx
-fastcgi_param HTTP_AUTHORIZATION $http_authorization;
-```
-
-If using `proxy_pass` instead of FastCGI:
-
-```nginx
-proxy_set_header Authorization $http_authorization;
-```
-
-Apache passes the header through automatically when the `SetEnvIf` directive is present in `.htaccess`, which is included in the default SignalTrace configuration.
+- Splunk Enterprise or Splunk Cloud
+- SignalTrace with `EXPORT_API_TOKEN` configured in `config.local.php`
+- The SignalTrace export endpoint reachable from the Splunk server
+- Python 3 available at `/usr/bin/python3` on the Splunk server
 
 ---
 
-## /export/json
+## Installation
 
-Returns all matching events as a JSON array. Used by the Grafana Recent Events table and suitable for SIEM ingestion.
+Copy the `splunk/signaltrace/` directory to your Splunk apps directory:
 
-### Example
-
-```
-GET /export/json
+```bash
+cp -r splunk/signaltrace/ /opt/splunk/etc/apps/
 ```
 
-### Filters
+Restart Splunk:
 
-| Parameter | Description |
-|-----------|-------------|
-| `ip=` | Filter by IP address (partial match) |
-| `path=` | Filter by token/path (partial match) |
-| `visitor=` | Filter by visitor hash (partial match) |
-| `known=1` | Only return events for known tracked tokens |
-| `date_from=` | Start date, format `YYYY-MM-DD` |
-| `date_to=` | End date, format `YYYY-MM-DD` |
-
-When no filters are provided, the export applies the configured confidence threshold and time window from Settings. When any filter is present, those settings are bypassed and all matching events are returned regardless of score — this means date-filtered exports include all confidence levels, not just the configured threshold.
-
----
-
-## /export/csv
-
-Returns the same data as `/export/json` in CSV format. Supports the same filter parameters.
-
-### Example
-
-```
-GET /export/csv
-```
-
-The response includes a `Content-Disposition: attachment` header with a timestamped filename.
-
----
-
-## /export/stats
-
-Returns a single JSON object with pre-aggregated summary statistics. Used by the Grafana stat panels and pie chart. Much faster than counting rows from `/export/json` for large datasets.
-
-### Example
-
-```
-GET /export/stats
-```
-
-### Response
-
-```json
-{
-  "total": 4181,
-  "bot_count": 3978,
-  "suspicious_count": 199,
-  "likely_human_count": 4,
-  "human_count": 0,
-  "unique_ips": 775,
-  "avg_confidence_score": 2.2
-}
-```
-
-### Filters
-
-Supports `date_from=` and `date_to=`. When no filters are provided, uses the configured export window from Settings.
-
----
-
-## /export/by-ip
-
-Returns top source IPs by hit count, pre-aggregated and sorted descending. Used by the Grafana Top Source IPs panel.
-
-### Example
-
-```
-GET /export/by-ip?limit=10
-```
-
-### Parameters
-
-| Parameter | Default | Description |
-|-----------|---------|-------------|
-| `limit=` | 20 | Number of results to return (max 500) |
-| `date_from=` | — | Start date filter |
-| `date_to=` | — | End date filter |
-
-### Response
-
-```json
-[
-  { "ip": "185.177.72.61", "ip_org": "Bucklog SARL", "ip_country": "FR", "hits": 659 },
-  { "ip": "51.107.84.163", "ip_org": "Microsoft Corporation", "ip_country": "CH", "hits": 231 }
-]
+```bash
+/opt/splunk/bin/splunk restart
 ```
 
 ---
 
-## /export/by-country
+## Configuration
 
-Returns top source countries by hit count, pre-aggregated and sorted descending. Used by the Grafana Top Countries panel.
+### 1. Set endpoint and token
 
-### Example
+Edit `bin/signaltrace_fetch.sh` and set:
 
+```bash
+ENDPOINT="https://your-signaltrace-domain.example/export/json"
+TOKEN="your-generated-token"
 ```
-GET /export/by-country?limit=10
+
+### 2. Enable the scripted input
+
+Edit `local/inputs.conf` (create it if it doesn't exist) and set `disabled = false`:
+
+```ini
+[script://./bin/signaltrace_fetch.sh]
+disabled  = false
+interval  = 300
+sourcetype = signaltrace
+index     = security
+source    = signaltrace:export
 ```
 
-### Parameters
+The input runs every 300 seconds (5 minutes) by default. Adjust `interval` as needed.
 
-| Parameter | Default | Description |
-|-----------|---------|-------------|
-| `limit=` | 20 | Number of results to return (max 500) |
-| `date_from=` | — | Start date filter |
-| `date_to=` | — | End date filter |
+### 3. Verify props.conf
 
-### Response
+The app ships with a `default/props.conf`. If you have a local override at `local/props.conf`, ensure it contains at minimum:
 
-```json
-[
-  { "country": "FR", "hits": 699 },
-  { "country": "US", "hits": 667 }
-]
+```ini
+[signaltrace]
+KV_MODE             = json
+SHOULD_LINEMERGE    = false
+MAX_TIMESTAMP_LOOKAHEAD = 30
+TIME_FORMAT  = %Y-%m-%dT%H:%M:%S%z
+TIME_PREFIX  = "clicked_at":"
+```
+
+Run `btool` to verify there are no errors:
+
+```bash
+/opt/splunk/bin/splunk btool check --debug 2>&1 | grep signaltrace
 ```
 
 ---
 
-## /feed/ips.txt
+## Scripted Input
 
-Returns a deduplicated plaintext list of IPs classified at or above the configured confidence threshold, one per line. Requires admin Basic Auth credentials.
+The scripted input (`bin/signaltrace_fetch.sh`) incrementally fetches new events and emits each as a single-line JSON event for Splunk to index.
 
-### Example
+### Incremental fetching
 
-```
-GET /feed/ips.txt
-```
+The script maintains two state files in `$SPLUNK_HOME/var/lib/signaltrace/`:
 
-### Behavior
+- `last_id` — the highest event ID indexed so far
+- `last_ms` — the highest `clicked_at_unix_ms` value indexed so far
 
-- Filtered by confidence threshold and time window configured in Settings
-- Respects per-token and per-ASN feed exclusion flags
-- IPs with an active `allow` override are excluded
-- IPs with an active `block` override are always included regardless of score
+On each run, the script passes `?from=${LAST_MS}` to the export endpoint so the server filters server-side, reducing payload size on busy instances. Python then filters any remaining duplicates by ID as a safety net.
 
-### Additional Feed Formats
+### Error handling
 
-| Endpoint | Format |
-|----------|--------|
-| `/feed/ips.txt` | Plain text, one IP per line |
-| `/feed/ips.nginx` | Nginx `deny` directives |
-| `/feed/ips.iptables` | iptables-restore format |
-| `/feed/ips.cidr` | CIDR notation (`/32`) |
-| `/feed/ipv6.txt` | IPv6, plain text |
-| `/feed/ipv6.nginx` | IPv6, Nginx deny |
-| `/feed/ipv6.iptables` | IPv6, iptables-restore |
-| `/feed/ipv6.cidr` | IPv6, CIDR (`/128`) |
+The script exits 0 on all error paths (network failure, empty response, invalid JSON) so Splunk does not mark the input as permanently failed. Errors are logged to stderr and appear in the Splunk internal logs.
 
-See [Threat Feed Integration](https://github.com/veddegre/signaltrace/wiki/Threat-Feed-Integration) for consumption examples.
+### Locking
+
+A lockfile at `/tmp/signaltrace_fetch.lock` prevents overlapping runs if a fetch takes longer than the interval.
 
 ---
 
-## Notes
+## Fields
 
-- All endpoints are stateless and safe to poll on a schedule
-- The aggregation endpoints (`/export/stats`, `/export/by-ip`, `/export/by-country`) are significantly faster than the full export for dashboarding use cases
+All fields are extracted automatically from the JSON event via `KV_MODE = json`. The following fields are indexed per event:
+
+**Core:** `id`, `event_type`, `clicked_at`, `clicked_at_unix_ms`, `token`, `link_id`
+
+**Network:** `ip`, `ip_asn`, `ip_org`, `ip_country`, `x_forwarded_for`, `remote_port`
+
+**Scoring:** `confidence_score`, `confidence_label`, `confidence_reason`, `is_bot`, `bot_reason`, `first_for_token`, `prior_events_for_token`
+
+**Request:** `request_method`, `request_uri`, `query_string`, `scheme`, `request_host`, `referer`, `user_agent`, `accept`, `accept_language`, `accept_encoding`, `sec_fetch_site`, `sec_fetch_mode`, `sec_fetch_dest`, `sec_ch_ua`, `sec_ch_ua_platform`
+
+**Token:** `description`, `destination`, `exclude_from_feed`, `force_include_in_feed`, `include_in_email`, `include_in_token_webhook`
+
+**Visitor:** `visitor_hash`
+
+Note: the host field from the database is exported as `request_host` to avoid collision with Splunk's built-in `host` metadata field, which would shadow the JSON value at index time.
+
+---
+
+## props.conf EVALs
+
+The app's `props.conf` includes several derived fields computed at search time:
+
+**`confidence_reasons_mv`** — splits the comma-separated `confidence_reason` string into a multivalue field for use with `mvexpand` and `stats count by confidence_reasons_mv`:
+
+```
+EVAL-confidence_reasons_mv = split(trim(confidence_reason), ", ")
+```
+
+**CIM field aliases** — maps SignalTrace fields to Common Information Model names so the data works with standard Splunk security apps:
+
+```
+FIELDALIAS-src           = ip AS src
+FIELDALIAS-src_ip        = ip AS src_ip
+FIELDALIAS-http_user_agent = user_agent AS http_user_agent
+FIELDALIAS-url_path      = request_uri AS url_path
+FIELDALIAS-http_method   = request_method AS http_method
+FIELDALIAS-uri_query     = query_string AS uri_query
+FIELDALIAS-dest          = request_host AS dest
+```
+
+**Boolean coercions:**
+
+```
+EVAL-is_bot_bool         = if(is_bot==1 OR is_bot=="1", "true", "false")
+EVAL-is_known_token      = if(link_id=="null" OR isnull(link_id), "false", "true")
+EVAL-first_hit_for_token = if(first_for_token=="1", "true", "false")
+```
+
+**Numeric type enforcement:**
+
+```
+EVAL-confidence_score_num = tonumber(confidence_score)
+EVAL-prior_events_num     = tonumber(prior_events_for_token)
+EVAL-clicked_at_ms        = tonumber(clicked_at_unix_ms)
+```
+
+**Subdomain extraction:**
+
+```
+EVAL-subdomain = if(match(request_host, "^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$"), "(ip)", if(mvcount(split(request_host, ".")) <= 2, "(root)", mvindex(split(request_host, "."), 0)))
+```
+
+Note: EVALs apply at search time. Events already indexed before the EVALs were added will have derived fields computed on the fly when searched.
+
+---
+
+## Dashboards
+
+### SignalTrace — Overview
+
+A 1920×1080 SOC display dashboard showing the last 24 hours. No time picker inputs — always shows the last 24 hours relative to now. Panels include stat panels for total events, unique IPs, unique tokens, bot %, avg confidence score, and bot events; an events over time line chart; a confidence label distribution pie; top IPs, countries, and organisations; top tokens; top bot-classified tokens; top detection signals; and behavioral signal hits.
+
+### SignalTrace — Event Investigation
+
+A filterable event table for investigation. Includes a time range picker and text filters for token/path, IP address, and classification. The event table shows timestamp, ID, IP, country, org, confidence label, score, token, URI, event type, method, and user agent. Supports up to 200 events per query.
+
+---
+
+## Useful Searches
+
+**Top signals by frequency:**
+```spl
+index=security sourcetype=signaltrace
+| mvexpand confidence_reasons_mv
+| stats count by confidence_reasons_mv
+| sort - count
+```
+
+**Bot traffic by country:**
+```spl
+index=security sourcetype=signaltrace confidence_label=bot
+| stats count by ip_country
+| sort - count
+```
+
+**Behavioral signals in the last hour:**
+```spl
+index=security sourcetype=signaltrace earliest=-1h
+| mvexpand confidence_reasons_mv
+| where match(confidence_reasons_mv, "^(burst_activity|rapid_repeat|fast_repeat|multi_token_scan)$")
+| stats count by ip, confidence_reasons_mv
+| sort - count
+```
+
+**New IPs not seen before today:**
+```spl
+index=security sourcetype=signaltrace earliest=-24h
+| stats min(clicked_at) as first_seen by ip
+| where first_seen >= relative_time(now(), "-24h")
+| sort - first_seen
+```
