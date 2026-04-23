@@ -43,6 +43,7 @@ When `DEMO_MODE` is true, the following settings are locked in the UI and protec
 - Email alerting enabled (hardcoded to off)
 - Email recipient, threshold, and dedup window
 - Redirect Rate Limit count and window
+- Wildcard DNS
 
 **Locked actions:**
 - Data Retention settings
